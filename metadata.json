@@ -1,0 +1,6 @@
+{
+  "name": "CodeReview Studio",
+  "description": "AI-powered desktop code review platform prototype with persistent project intelligence, customizable rules, security analysis, and multi-provider AI configuration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

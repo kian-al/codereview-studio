@@ -1,0 +1,184 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   CodeReview Studio — Centralized Semantic Design Tokens
+   ========================================================================== */
+
+:root {
+  /* Light theme tokens */
+  --crs-bg: #F5F6F8;
+  --crs-surface: #FFFFFF;
+  --crs-elevated: #ECEEF3;
+  --crs-hover: #E5E8F0;
+  --crs-border: #D8DCE5;
+  --crs-border-strong: #C2C8D6;
+
+  --crs-accent: #6A5AE0;
+  --crs-accent-hover: #5848CF;
+  --crs-accent-muted: rgba(106, 90, 224, 0.11);
+  --crs-accent-border: rgba(106, 90, 224, 0.32);
+
+  --crs-text-primary: #14161D;
+  --crs-text-secondary: #585E70;
+  --crs-text-muted: #767D91;
+
+  --crs-success: #1D875E;
+  --crs-success-bg: rgba(29, 135, 94, 0.1);
+  --crs-warning: #A66E14;
+  --crs-warning-bg: rgba(166, 110, 20, 0.11);
+  --crs-error: #C64242;
+  --crs-error-bg: rgba(198, 66, 66, 0.1);
+  --crs-info: #2D6FD6;
+  --crs-info-bg: rgba(45, 111, 214, 0.1);
+
+  /* Code & diff tokens (light) */
+  --crs-code-bg: #FAFBFD;
+  --crs-diff-add-bg: rgba(29, 135, 94, 0.11);
+  --crs-diff-add-gutter: rgba(29, 135, 94, 0.18);
+  --crs-diff-del-bg: rgba(198, 66, 66, 0.1);
+  --crs-diff-del-gutter: rgba(198, 66, 66, 0.17);
+  --crs-diff-hunk-bg: #EFF1F6;
+  --crs-diff-highlight-bg: rgba(106, 90, 224, 0.14);
+
+  /* Syntax tokens (light) */
+  --syn-keyword: #6D28D9;
+  --syn-string: #0F766E;
+  --syn-type: #0369A1;
+  --syn-function: #4338CA;
+  --syn-number: #B45309;
+  --syn-comment: #767D91;
+  --syn-operator: #4B5563;
+
+  /* Spacing & radius */
+  --crs-radius: 6px;
+  --crs-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --crs-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Density scale (comfortable default) */
+  --crs-row-py: 8px;
+  --crs-cell-px: 12px;
+  --crs-panel-p: 16px;
+  --crs-gap: 12px;
+}
+
+.dark {
+  /* Default dark theme tokens (exact user spec) */
+  --crs-bg: #111216;
+  --crs-surface: #18191F;
+  --crs-elevated: #202127;
+  --crs-hover: #262831;
+  --crs-border: #2C2D35;
+  --crs-border-strong: #3C3E4A;
+
+  --crs-accent: #8B7CF6;
+  --crs-accent-hover: #9C8FF9;
+  --crs-accent-muted: rgba(139, 124, 246, 0.14);
+  --crs-accent-border: rgba(139, 124, 246, 0.36);
+
+  --crs-text-primary: #E5E7ED;
+  --crs-text-secondary: #9295A3;
+  --crs-text-muted: #6E7180;
+
+  --crs-success: #50B68C;
+  --crs-success-bg: rgba(80, 182, 140, 0.12);
+  --crs-warning: #D9B171;
+  --crs-warning-bg: rgba(217, 177, 113, 0.13);
+  --crs-error: #E77D7D;
+  --crs-error-bg: rgba(231, 125, 125, 0.13);
+  --crs-info: #6EA8FE;
+  --crs-info-bg: rgba(110, 168, 254, 0.12);
+
+  /* Code & diff tokens (dark) */
+  --crs-code-bg: #13141A;
+  --crs-diff-add-bg: rgba(80, 182, 140, 0.12);
+  --crs-diff-add-gutter: rgba(80, 182, 140, 0.2);
+  --crs-diff-del-bg: rgba(231, 125, 125, 0.12);
+  --crs-diff-del-gutter: rgba(231, 125, 125, 0.2);
+  --crs-diff-hunk-bg: #1C1E26;
+  --crs-diff-highlight-bg: rgba(139, 124, 246, 0.18);
+
+  /* Syntax tokens (dark) */
+  --syn-keyword: #B794F6;
+  --syn-string: #7FD1B9;
+  --syn-type: #7CC4FA;
+  --syn-function: #A5B4FC;
+  --syn-number: #E3B372;
+  --syn-comment: #6E7180;
+  --syn-operator: #9295A3;
+}
+
+[data-density='compact'] {
+  --crs-row-py: 5px;
+  --crs-cell-px: 10px;
+  --crs-panel-p: 12px;
+  --crs-gap: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--crs-bg);
+  color: var(--crs-text-primary);
+  font-family: var(--crs-font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-code {
+  font-family: var(--crs-font-mono);
+  font-variant-ligatures: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle desktop scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--crs-border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--crs-border-strong);
+}
+
+/* Accessible focus ring */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--crs-accent);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

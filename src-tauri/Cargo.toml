@@ -1,0 +1,22 @@
+[package]
+name = "codereview-studio-desktop"
+version = "0.1.0"
+description = "CodeReview Studio native desktop shell (Tauri 2 + .NET 10 sidecar)"
+authors = ["CodeReview Studio Engineering"]
+edition = "2021"
+
+[lib]
+name = "codereview_studio_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-shell = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+keyring = "3"
+tokio = { version = "1", features = ["sync", "process", "io-util", "macros", "rt-multi-thread"] }
