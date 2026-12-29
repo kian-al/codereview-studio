@@ -22,6 +22,19 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && typeof window.__TAURI_INTERNALS__?.invoke === 'function';
 }
 
+// Native probes must never fall back to the development HTTP transport.
+export async function nativeProbe(method: 'system.health' | 'storage.status'): Promise<unknown> {
+  const bridge = window.__TAURI_INTERNALS__;
+  if (!bridge) throw new Error('Native runtime required');
+  return bridge.invoke('rpc_call', { method, params: {} });
+}
+
+export async function signalStorageReady(launchCount: number): Promise<void> {
+  const bridge = window.__TAURI_INTERNALS__;
+  if (!bridge) throw new Error('Native runtime required');
+  await bridge.invoke('verification_ready', { launchCount });
+}
+
 export async function rpcCall<T = unknown>(
   method: string,
   params: Record<string, unknown> = {}

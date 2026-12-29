@@ -1,3 +1,4 @@
+import { signalStorageReady } from './services/rpcClient';
 import { useEffect, useState } from 'react';
 import { inspectNativeStorage, NativeStorageError } from './services/nativeStorage';
 
@@ -9,7 +10,7 @@ export default function NativeVerification() {
     setStatus('Checking local storage…');
     inspectNativeStorage().then(async ({ launchCount, sqliteVersion, schemaVersion }) => {
       if (!active) return;
-      await window.__TAURI_INTERNALS__!.invoke('verification_ready', { launchCount });
+      await signalStorageReady(launchCount);
       if (active) setStatus('SQLite ' + sqliteVersion + ' · Schema ' + schemaVersion + ' · Sidecar launches ' + launchCount);
     }).catch((error: unknown) => {
       if (active) setStatus(error instanceof NativeStorageError ? error.message : 'Native verification failed. Check the sidecar installation.');

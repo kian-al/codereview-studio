@@ -1,4 +1,4 @@
-import { isTauriRuntime } from './rpcClient.ts';
+import { isTauriRuntime, nativeProbe } from './rpcClient.ts';
 
 const faults = new Map<number, string>([
   [-32003, 'The sidecar is busy. Try again shortly.'],
@@ -22,10 +22,7 @@ export class NativeStorageError extends Error {
 
 async function probe(method: 'system.health' | 'storage.status'): Promise<unknown> {
   try {
-    // Desktop-only calls fail closed even if the bridge disappears between probes.
-    const bridge = window.__TAURI_INTERNALS__;
-    if (!bridge) throw new Error();
-    return await bridge.invoke('rpc_call', { method, params: {} });
+    return await nativeProbe(method);
   } catch (reason) {
     throw new NativeStorageError(reason);
   }
