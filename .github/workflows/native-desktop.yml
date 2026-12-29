@@ -67,7 +67,7 @@ jobs:
         run: |
           dotnet build backend/src/ReviewStudio.Host -c Release
           dotnet test backend/tests/ReviewStudio.Host.Tests -c Release --logger trx --results-directory "$GITHUB_WORKSPACE/evidence"
-          dotnet publish backend/src/ReviewStudio.Host -c Release -r "$RID" --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+          dotnet publish backend/src/ReviewStudio.Host -c Release -r "$RID" --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -o publish
           mkdir -p src-tauri/binaries
           cp "publish/codereview-backend$EXT" "src-tauri/binaries/codereview-backend-$TRIPLE$EXT"
       - name: Check Rust and compile production WebView
@@ -75,8 +75,17 @@ jobs:
           cargo test --manifest-path src-tauri/Cargo.toml
           cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --no-bundle
+          # Verification layout only. Stage native SQLite beside the sidecar.
+          case "$RID" in
+            win-*) sqlite=e_sqlite3.dll ;;
+            linux-*) sqlite=libe_sqlite3.so ;;
+            osx-*) sqlite=libe_sqlite3.dylib ;;
+          esac
+          cp "publish/$sqlite" src-tauri/target/release/
           test -f "src-tauri/target/release/codereview-studio-desktop$EXT"
           test -f "src-tauri/target/release/codereview-backend$EXT"
+          if command -v sha256sum >/dev/null; then hashcmd=(sha256sum); else hashcmd=(shasum -a 256); fi
+          "${hashcmd[@]}" "src-tauri/target/release/codereview-studio-desktop$EXT" "src-tauri/target/release/codereview-backend$EXT" "publish/$sqlite" > evidence/binaries.sha256
           cp src-tauri/Cargo.lock evidence/
       - name: Check actual Windows WebView and SQLite restart
         if: runner.os == 'Windows'
@@ -97,6 +106,7 @@ jobs:
                   $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($app.Id) AND Name = 'codereview-backend.exe'")
                   if ($children.Count -ne 1) { throw 'Expected one supervised host' }
                   $child = Get-Process -Id $children[0].ProcessId
+                  $null = $child.Handle
                   if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000) -or $app.ExitCode -ne 0) { throw 'Shutdown failed' }
                   if (!$child.WaitForExit(5000) -or $child.ExitCode -ne 0) { throw 'Sidecar shutdown failed' }
                   return $count
