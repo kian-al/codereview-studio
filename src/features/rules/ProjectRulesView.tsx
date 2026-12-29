@@ -12,7 +12,15 @@ import {
 import { buildSystemPromptPreview, validateProjectRule } from '../../core/reviewLogic';
 import { useApp } from '../../state/AppContext';
 import type { ProjectRule, Severity } from '../../types/models';
-import { Button, EmptyState, Modal, SeverityLabel } from '../../components/ui/Primitives';
+import {
+  AlertBanner,
+  Button,
+  handleTabKeyDown,
+  EmptyState,
+  Modal,
+  PageHeader,
+  SeverityLabel,
+} from '../../components/ui/Primitives';
 
 export const ProjectRulesView: React.FC = () => {
   const {
@@ -164,32 +172,31 @@ export const ProjectRulesView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col bg-[var(--crs-bg)] overflow-hidden">
-      {/* Header */}
-      <div className="px-6 py-4 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-4 shrink-0">
-        <div>
-          <h1 className="text-[16px] font-semibold tracking-tight text-[var(--crs-text-primary)]">
-            Project Rules · {activeProject.name}
-          </h1>
-          <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-0.5">
-            {promptPreview.activeRuleCount} of {projectRules.length} rules enabled · Compiled prompt uses ~{promptPreview.estimatedTokens} tokens
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleDiscoverRules}
-            disabled={discovering}
-          >
-            <FileSearch className="w-3.5 h-3.5" />
-            <span>{discovering ? 'Scanning repository…' : 'Discover Repository Rules'}</span>
-          </Button>
-          <Button variant="primary" size="sm" onClick={openNewRuleModal}>
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Rule</span>
-          </Button>
-        </div>
+      {/* Pajamas Page Header */}
+      <div className="px-6 py-4 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] shrink-0">
+        <PageHeader
+          breadcrumbs={[activeProject.name, 'Project Rules']}
+          title="Project Rules"
+          subtitle={`${promptPreview.activeRuleCount} of ${projectRules.length} rules enabled · Compiled prompt uses ~${promptPreview.estimatedTokens} tokens`}
+          bordered={false}
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleDiscoverRules}
+                disabled={discovering}
+              >
+                <FileSearch className="w-3.5 h-3.5" />
+                <span>{discovering ? 'Scanning repository…' : 'Discover Repository Rules'}</span>
+              </Button>
+              <Button variant="primary" size="sm" onClick={openNewRuleModal}>
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Rule</span>
+              </Button>
+            </>
+          }
+        />
       </div>
 
       {/* Main Split Workspace */}
@@ -198,50 +205,52 @@ export const ProjectRulesView: React.FC = () => {
         <div className="xl:col-span-7 border-r border-[var(--crs-border)] flex flex-col min-h-0 overflow-hidden">
           {/* Discovered Rules Drawer */}
           {discoveredCandidates.length > 0 && (
-            <div className="px-5 py-3 bg-[var(--crs-accent-muted)] border-b border-[var(--crs-accent-border)] shrink-0">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[12px] font-medium text-[var(--crs-text-primary)]">
-                  Discovered {discoveredCandidates.length} rules from repository files (.eslintrc.json, .codereview/, CODEOWNERS)
+            <div className="p-4 border-b border-[var(--crs-border)] bg-[var(--crs-bg)] shrink-0">
+              <AlertBanner
+                tone="info"
+                title={`Discovered ${discoveredCandidates.length} rules from repository files (.eslintrc.json, .codereview/, CODEOWNERS)`}
+                actions={
+                  <>
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      onClick={() => {
+                        importRules(discoveredCandidates);
+                        setDiscoveredCandidates([]);
+                      }}
+                    >
+                      Import all
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setDiscoveredCandidates([])}
+                    >
+                      Dismiss
+                    </Button>
+                  </>
+                }
+              >
+                <div className="mt-2 space-y-1">
+                  {discoveredCandidates.map((c) => (
+                    <div
+                      key={c.id}
+                      className="text-[11.5px] text-[var(--crs-text-secondary)] flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">
+                        <span className="font-medium text-[var(--crs-text-primary)]">{c.name}</span>{' '}
+                        · <span className="font-mono-code text-[11px]">{c.sourcePath}</span>
+                      </span>
+                      <SeverityLabel severity={c.severity} compact />
+                    </div>
+                  ))}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <Button
-                    variant="primary"
-                    size="xs"
-                    onClick={() => {
-                      importRules(discoveredCandidates);
-                      setDiscoveredCandidates([]);
-                    }}
-                  >
-                    Import all
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => setDiscoveredCandidates([])}
-                  >
-                    Dismiss
-                  </Button>
-                </div>
-              </div>
-              <div className="mt-2 space-y-1">
-                {discoveredCandidates.map((c) => (
-                  <div
-                    key={c.id}
-                    className="text-[11.5px] text-[var(--crs-text-secondary)] flex items-center justify-between gap-2"
-                  >
-                    <span className="truncate">
-                      <span className="font-medium text-[var(--crs-text-primary)]">{c.name}</span> ·{' '}
-                      <span className="font-mono-code text-[11px]">{c.sourcePath}</span>
-                    </span>
-                    <SeverityLabel severity={c.severity} compact />
-                  </div>
-                ))}
-              </div>
+              </AlertBanner>
             </div>
           )}
 
           {/* Filters */}
-          <div className="px-5 py-2.5 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] flex flex-wrap items-center gap-2 shrink-0">
+          <div className="px-5 py-2.5 bg-[var(--crs-nav-bg)] border-b border-[var(--crs-border)] flex flex-wrap items-center gap-2 shrink-0">
             <div className="relative flex-1 min-w-[180px]">
               <Search className="w-3.5 h-3.5 text-[var(--crs-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
@@ -250,7 +259,7 @@ export const ProjectRulesView: React.FC = () => {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search rules or glob patterns…"
                 aria-label="Search project rules"
-                className="w-full h-7 pl-8 pr-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] text-[var(--crs-text-primary)]"
+                className="w-full h-8 pl-8 pr-2.5 rounded-[4px] bg-[var(--crs-surface)] border border-[var(--crs-border-strong)] text-[12px] text-[var(--crs-text-primary)]"
               />
             </div>
 
@@ -260,7 +269,7 @@ export const ProjectRulesView: React.FC = () => {
               onChange={(e) =>
                 setCategoryFilter(e.target.value as ProjectRule['category'] | 'all')
               }
-              className="h-7 px-2 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] text-[var(--crs-text-primary)]"
+              className="h-8 px-2.5 rounded-[4px] bg-[var(--crs-surface)] border border-[var(--crs-border-strong)] text-[12px] text-[var(--crs-text-primary)]"
             >
               <option value="all">All Categories</option>
               <option value="security">Security</option>
@@ -287,7 +296,7 @@ export const ProjectRulesView: React.FC = () => {
               filteredRules.map((rule) => (
                 <div
                   key={rule.id}
-                  className={`px-5 py-3 flex items-start justify-between gap-4 hover:bg-[var(--crs-hover)] transition-colors ${
+                  className={`px-5 py-3.5 flex items-start justify-between gap-4 hover:bg-[var(--crs-hover)] transition-colors ${
                     !rule.enabled ? 'opacity-60' : ''
                   }`}
                 >
@@ -296,14 +305,14 @@ export const ProjectRulesView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openEditRuleModal(rule)}
-                        className="text-[13px] font-medium text-[var(--crs-text-primary)] hover:text-[var(--crs-accent)] text-left cursor-pointer"
+                        className="text-[13px] font-semibold text-[var(--crs-text-primary)] hover:text-[var(--crs-accent)] text-left cursor-pointer"
                       >
                         {rule.name}
                       </button>
                       <SeverityLabel severity={rule.severity} compact />
                     </div>
 
-                    <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1 leading-relaxed">
+                    <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-1 leading-relaxed">
                       {rule.description}
                     </p>
 
@@ -321,21 +330,21 @@ export const ProjectRulesView: React.FC = () => {
                         )}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 text-[var(--crs-success)]">
+                      <span className="inline-flex items-center gap-1 text-[var(--crs-success)] font-medium">
                         <CheckCircle2 className="w-3 h-3" />
                         Valid
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                  <div className="flex items-center gap-2.5 shrink-0 pt-0.5">
                     <label className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--crs-text-secondary)] cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={rule.enabled}
                         onChange={() => toggleRule(rule.id)}
                         aria-label={`Toggle rule ${rule.name}`}
-                        className="accent-[var(--crs-accent)]"
+                        className="accent-[var(--crs-accent-btn)]"
                       />
                       <span>{rule.enabled ? 'Enabled' : 'Off'}</span>
                     </label>
@@ -343,7 +352,7 @@ export const ProjectRulesView: React.FC = () => {
                       type="button"
                       onClick={() => deleteRule(rule.id)}
                       aria-label={`Delete rule ${rule.name}`}
-                      className="p-1 rounded-[5px] text-[var(--crs-text-muted)] hover:text-[var(--crs-error)] hover:bg-[var(--crs-bg)] cursor-pointer"
+                      className="p-1.5 rounded-[4px] text-[var(--crs-text-muted)] hover:text-[var(--crs-error)] hover:bg-[var(--crs-bg)] cursor-pointer transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -355,18 +364,19 @@ export const ProjectRulesView: React.FC = () => {
         </div>
 
         {/* Right: Custom Instructions & Live System Prompt Preview */}
-        <div className="xl:col-span-5 flex flex-col min-h-0 bg-[var(--crs-bg)] overflow-hidden">
-          <div className="h-10 px-4 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-1" role="tablist">
+        <div className="xl:col-span-5 flex flex-col min-w-0 min-h-0 bg-[var(--crs-bg)] overflow-hidden">
+          <div className="px-4 bg-[var(--crs-nav-bg)] border-b border-[var(--crs-border)] flex flex-wrap items-center justify-between shrink-0">
+            <div className="flex items-center gap-1 -mb-px max-w-full overflow-x-auto" aria-label="Rule details" role="tablist" onKeyDown={handleTabKeyDown}>
               <button
                 type="button"
                 role="tab"
                 aria-selected={rightTab === 'prompt'}
+                tabIndex={rightTab === 'prompt' ? 0 : -1}
                 onClick={() => setRightTab('prompt')}
-                className={`h-7 px-2.5 rounded-[5px] text-[12px] cursor-pointer ${
+                className={`h-10 px-3 text-[12.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                   rightTab === 'prompt'
-                    ? 'bg-[var(--crs-accent-muted)] text-[var(--crs-accent)] font-medium'
-                    : 'text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)]'
+                    ? 'border-[var(--crs-accent)] text-[var(--crs-text-primary)] font-semibold'
+                    : 'border-transparent text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)]'
                 }`}
               >
                 System Prompt Preview
@@ -375,11 +385,12 @@ export const ProjectRulesView: React.FC = () => {
                 type="button"
                 role="tab"
                 aria-selected={rightTab === 'instructions'}
+                tabIndex={rightTab === 'instructions' ? 0 : -1}
                 onClick={() => setRightTab('instructions')}
-                className={`h-7 px-2.5 rounded-[5px] text-[12px] cursor-pointer ${
+                className={`h-10 px-3 text-[12.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                   rightTab === 'instructions'
-                    ? 'bg-[var(--crs-accent-muted)] text-[var(--crs-accent)] font-medium'
-                    : 'text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)]'
+                    ? 'border-[var(--crs-accent)] text-[var(--crs-text-primary)] font-semibold'
+                    : 'border-transparent text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)]'
                 }`}
               >
                 Custom Instructions
@@ -403,14 +414,14 @@ export const ProjectRulesView: React.FC = () => {
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="flex-1 overflow-y-auto p-4" role="region" aria-label={rightTab === 'prompt' ? 'System prompt preview' : 'Custom instructions'} tabIndex={rightTab === 'prompt' ? 0 : undefined}>
             {rightTab === 'prompt' ? (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-[11.5px] text-[var(--crs-text-secondary)] tabular-nums">
                   <span>Assembled dynamically from enabled rules and instructions</span>
                   <span className="font-mono-code">~{promptPreview.estimatedTokens} tokens</span>
                 </div>
-                <pre className="p-3.5 rounded-[6px] bg-[var(--crs-code-bg)] border border-[var(--crs-border)] font-mono-code text-[11.5px] leading-relaxed text-[var(--crs-text-primary)] whitespace-pre-wrap">
+                <pre className="p-3.5 rounded-[4px] bg-[var(--crs-code-bg)] border border-[var(--crs-border)] font-mono-code text-[11.5px] leading-relaxed text-[var(--crs-text-primary)] whitespace-pre-wrap">
                   {promptPreview.prompt}
                 </pre>
               </div>
@@ -418,11 +429,11 @@ export const ProjectRulesView: React.FC = () => {
               <div className="space-y-3">
                 <label
                   htmlFor="custom-instructions-textarea"
-                  className="block text-[12px] font-medium text-[var(--crs-text-primary)]"
+                  className="block text-[12.5px] font-semibold text-[var(--crs-text-primary)]"
                 >
                   Custom Review Instructions for {activeProject.name}
                 </label>
-                <p className="text-[12px] text-[var(--crs-text-secondary)]">
+                <p className="text-[12px] text-[var(--crs-text-secondary)] leading-relaxed">
                   These instructions are prepended to every review prompt for this project. Changes reflect live in System Prompt Preview.
                 </p>
                 <textarea
@@ -432,7 +443,7 @@ export const ProjectRulesView: React.FC = () => {
                   onChange={(e) =>
                     updateProjectInstructions(activeProject.id, e.target.value)
                   }
-                  className="w-full p-3 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] font-mono-code text-[12px] text-[var(--crs-text-primary)] leading-relaxed"
+                  className="w-full p-3 rounded-[4px] bg-[var(--crs-surface)] border border-[var(--crs-border-strong)] font-mono-code text-[12px] text-[var(--crs-text-primary)] leading-relaxed"
                 />
               </div>
             )}
@@ -451,7 +462,7 @@ export const ProjectRulesView: React.FC = () => {
           <div>
             <label
               htmlFor="rule-name-input"
-              className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+              className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
             >
               Rule Name
             </label>
@@ -461,7 +472,7 @@ export const ProjectRulesView: React.FC = () => {
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               placeholder="Require explicit timeout on outbound HTTP calls"
-              className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] text-[var(--crs-text-primary)]"
+              className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] text-[var(--crs-text-primary)]"
             />
           </div>
 
@@ -469,7 +480,7 @@ export const ProjectRulesView: React.FC = () => {
             <div>
               <label
                 htmlFor="rule-cat-select"
-                className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
               >
                 Category
               </label>
@@ -477,7 +488,7 @@ export const ProjectRulesView: React.FC = () => {
                 id="rule-cat-select"
                 value={draftCategory}
                 onChange={(e) => setDraftCategory(e.target.value as ProjectRule['category'])}
-                className="w-full h-8 px-2 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] text-[var(--crs-text-primary)]"
+                className="w-full h-8 px-2 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12px] text-[var(--crs-text-primary)]"
               >
                 <option value="security">Security</option>
                 <option value="architecture">Architecture</option>
@@ -490,7 +501,7 @@ export const ProjectRulesView: React.FC = () => {
             <div>
               <label
                 htmlFor="rule-sev-select"
-                className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
               >
                 Severity
               </label>
@@ -498,7 +509,7 @@ export const ProjectRulesView: React.FC = () => {
                 id="rule-sev-select"
                 value={draftSeverity}
                 onChange={(e) => setDraftSeverity(e.target.value as Severity)}
-                className="w-full h-8 px-2 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] text-[var(--crs-text-primary)]"
+                className="w-full h-8 px-2 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12px] text-[var(--crs-text-primary)]"
               >
                 <option value="critical">Critical</option>
                 <option value="high">High</option>
@@ -509,7 +520,7 @@ export const ProjectRulesView: React.FC = () => {
             <div>
               <label
                 htmlFor="rule-glob-input"
-                className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
               >
                 File Pattern
               </label>
@@ -518,7 +529,7 @@ export const ProjectRulesView: React.FC = () => {
                 type="text"
                 value={draftPattern}
                 onChange={(e) => setDraftPattern(e.target.value)}
-                className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] font-mono-code text-[var(--crs-text-primary)]"
+                className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12px] font-mono-code text-[var(--crs-text-primary)]"
               />
             </div>
           </div>
@@ -526,7 +537,7 @@ export const ProjectRulesView: React.FC = () => {
           <div>
             <label
               htmlFor="rule-desc-input"
-              className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+              className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
             >
               Rule Guidance
             </label>
@@ -536,14 +547,14 @@ export const ProjectRulesView: React.FC = () => {
               value={draftDesc}
               onChange={(e) => setDraftDesc(e.target.value)}
               placeholder="Describe the concrete invariant or pattern the reviewer must enforce…"
-              className="w-full p-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] text-[var(--crs-text-primary)]"
+              className="w-full p-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] text-[var(--crs-text-primary)]"
             />
           </div>
 
           <div>
             <label
               htmlFor="rule-rat-input"
-              className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+              className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
             >
               Rationale (optional)
             </label>
@@ -553,18 +564,18 @@ export const ProjectRulesView: React.FC = () => {
               value={draftRationale}
               onChange={(e) => setDraftRationale(e.target.value)}
               placeholder="Why this rule matters in production"
-              className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] text-[var(--crs-text-primary)]"
+              className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] text-[var(--crs-text-primary)]"
             />
           </div>
 
           {/* Live Rule Validation Status */}
           <div
-            className={`p-2.5 rounded-[6px] border text-[12px] flex items-center gap-2 ${
+            className={`px-3 py-2.5 rounded-[4px] border text-[12px] flex items-center gap-2 ${
               liveValidation.status === 'invalid'
-                ? 'bg-[var(--crs-error-bg)] border-[var(--crs-error)]/30 text-[var(--crs-error)]'
+                ? 'bg-[var(--crs-error-bg)] border-[var(--crs-error-border)] text-[var(--crs-error)]'
                 : liveValidation.status === 'warning'
-                ? 'bg-[var(--crs-warning-bg)] border-[var(--crs-warning)]/30 text-[var(--crs-warning)]'
-                : 'bg-[var(--crs-success-bg)] border-[var(--crs-success)]/30 text-[var(--crs-success)]'
+                ? 'bg-[var(--crs-warning-bg)] border-[var(--crs-warning-border)] text-[var(--crs-warning)]'
+                : 'bg-[var(--crs-success-bg)] border-[var(--crs-success-border)] text-[var(--crs-success)]'
             }`}
           >
             {liveValidation.status === 'invalid' ? (
@@ -577,7 +588,7 @@ export const ProjectRulesView: React.FC = () => {
             <span>{liveValidation.message}</span>
           </div>
 
-          <div className="pt-2 border-t border-[var(--crs-border)] flex items-center justify-end gap-2">
+          <div className="pt-3 border-t border-[var(--crs-border)] flex items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setEditorOpen(false)}>
               Cancel
             </Button>

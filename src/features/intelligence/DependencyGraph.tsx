@@ -45,7 +45,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
 
   return (
     <div className="rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] overflow-hidden">
-      <div className="px-3.5 py-2.5 border-b border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-2">
+      <div className="px-4 py-2.5 bg-[var(--crs-nav-bg)] border-b border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
             Module Dependency Graph
@@ -62,13 +62,13 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
               type="button"
               onClick={() => setLayerFilter(layer)}
               aria-pressed={layerFilter === layer}
-              className={`h-6 px-2 rounded-[5px] text-[11px] capitalize cursor-pointer ${
+              className={`h-6 px-2 rounded-[4px] text-[11px] capitalize cursor-pointer transition-colors ${
                 layerFilter === layer
-                  ? 'bg-[var(--crs-accent-muted)] text-[var(--crs-accent)] font-medium'
-                  : 'text-[var(--crs-text-secondary)] hover:bg-[var(--crs-hover)]'
+                  ? 'bg-[var(--crs-active-row)] text-[var(--crs-accent)] font-medium border border-[var(--crs-accent-border)]'
+                  : 'text-[var(--crs-text-secondary)] hover:bg-[var(--crs-hover)] border border-transparent'
               }`}
             >
-              {layer}
+              {layer === 'api' ? 'API' : layer}
             </button>
           ))}
         </div>
@@ -78,7 +78,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
         <svg
           viewBox="0 0 780 400"
           className="w-full h-[320px] min-w-[640px]"
-          role="img"
+          role="group"
           aria-label="Interactive module dependency graph"
         >
           <defs>
@@ -146,9 +146,9 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                     ? 'var(--crs-accent)'
                     : 'var(--crs-border-strong)'
                 }
-                strokeWidth={isHighlighted || isViolation ? 1.8 : 1.1}
+                strokeWidth={isHighlighted || isViolation ? 1.8 : 1.15}
                 strokeDasharray={isViolation ? '5 4' : undefined}
-                opacity={activeFocusId && !isHighlighted ? 0.25 : 0.9}
+                opacity={activeFocusId && !isHighlighted ? 0.28 : 0.92}
                 markerEnd={isHighlighted ? 'url(#dep-arrow-active)' : 'url(#dep-arrow)'}
               />
             );
@@ -166,14 +166,13 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
               <g
                 key={node.id}
                 transform={`translate(${node.x}, ${node.y})`}
-                opacity={dimmed ? 0.3 : 1}
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredId(node.id)}
                 onMouseLeave={() => setHoveredId(null)}
                 onClick={() => onSelectNode(node)}
                 role="button"
                 tabIndex={0}
-                aria-label={`Inspect module ${node.label} in ${node.layer} layer`}
+                aria-pressed={isSelected}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
@@ -184,10 +183,10 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                 <rect
                   width="148"
                   height="48"
-                  rx="6"
+                  rx="4"
                   fill={isSelected ? 'var(--crs-elevated)' : 'var(--crs-surface)'}
-                  stroke={isSelected ? 'var(--crs-accent)' : layerStyle.stroke}
-                  strokeWidth={isSelected ? 1.8 : 1.1}
+                  stroke={isSelected ? 'var(--crs-accent)' : dimmed ? 'var(--crs-border-strong)' : layerStyle.stroke}
+                  strokeWidth={isSelected ? 1.8 : 1.15}
                 />
                 <text
                   x="10"
@@ -197,7 +196,7 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
                   fontWeight="600"
                   fontFamily="var(--crs-font-mono)"
                 >
-                  {node.label}
+                  {node.label}{' '}
                 </text>
                 <text
                   x="10"
@@ -214,11 +213,13 @@ export const DependencyGraph: React.FC<DependencyGraphProps> = ({
         </svg>
       </div>
 
-      <div className="px-3.5 py-2 border-t border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--crs-text-muted)]">
+      <div className="px-4 py-2 bg-[var(--crs-nav-bg)] border-t border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--crs-text-muted)]">
         <div className="flex items-center gap-3">
           <span>Solid edge: expected dependency</span>
           <span aria-hidden="true">·</span>
-          <span className="text-[var(--crs-error)]">Dashed red edge: layer boundary violation</span>
+          <span className="text-[var(--crs-error)] font-medium">
+            Dashed red edge: layer boundary violation
+          </span>
         </div>
         <span className="font-mono-code tabular-nums">
           {nodes.length} modules · {edges.length} edges

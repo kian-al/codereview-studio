@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   BookMarked,
   CheckCircle2,
   Code2,
@@ -11,7 +10,13 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../state/AppContext';
 import type { DependencyNode, KnowledgeItem } from '../../types/models';
-import { Button, EmptyState, ProgressBar } from '../../components/ui/Primitives';
+import {
+  AlertBanner,
+  Button,
+  EmptyState,
+  PageHeader,
+  ProgressBar,
+} from '../../components/ui/Primitives';
 import { DependencyGraph } from './DependencyGraph';
 
 export const ProjectIntelligenceView: React.FC = () => {
@@ -93,72 +98,69 @@ export const ProjectIntelligenceView: React.FC = () => {
 
   return (
     <div className="h-full overflow-y-auto bg-[var(--crs-bg)]">
-      <div className="max-w-[1360px] mx-auto px-6 py-5 space-y-5">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--crs-border)]">
-          <div>
-            <h1 className="text-[16px] font-semibold tracking-tight text-[var(--crs-text-primary)]">
-              Project Intelligence · {activeProject.name}
-            </h1>
-            <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-0.5">
-              Inspectable persistent memory of architecture, business invariants, code symbols, and module dependencies.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <div className="text-right text-[11.5px] text-[var(--crs-text-secondary)] tabular-nums">
-              <div>
-                Last sync: <span className="text-[var(--crs-text-primary)]">{activeProject.lastIndexedAt}</span>
+      <div className="max-w-[1380px] mx-auto px-6 py-5 space-y-5">
+        {/* Pajamas Page Header */}
+        <PageHeader
+          breadcrumbs={[activeProject.name, 'Project Intelligence']}
+          title="Project Intelligence"
+          subtitle="Inspectable persistent memory of architecture, business invariants, code symbols, and module dependencies."
+          actions={
+            <>
+              <div className="text-right text-[11.5px] text-[var(--crs-text-secondary)] tabular-nums mr-1">
+                <div>
+                  Last sync:{' '}
+                  <span className="text-[var(--crs-text-primary)] font-medium">
+                    {activeProject.lastIndexedAt}
+                  </span>
+                </div>
+                <div className="font-mono-code text-[11px] text-[var(--crs-text-muted)]">
+                  Commit {activeProject.lastIndexedCommit} · {activeProject.indexedFilesCount} indexed files
+                </div>
               </div>
-              <div className="font-mono-code text-[11px] text-[var(--crs-text-muted)]">
-                Commit {activeProject.lastIndexedCommit} · {activeProject.indexedFilesCount} indexed files
-              </div>
-            </div>
-
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => triggerProjectReindex(activeProject.id)}
-              disabled={!!indexingSimulation}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isIndexing ? 'animate-spin' : ''}`} />
-              <span>{isIndexing ? 'Syncing…' : 'Sync Intelligence'}</span>
-            </Button>
-          </div>
-        </div>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => triggerProjectReindex(activeProject.id)}
+                disabled={!!indexingSimulation}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isIndexing ? 'animate-spin' : ''}`} />
+                <span>{isIndexing ? 'Syncing…' : 'Sync Intelligence'}</span>
+              </Button>
+            </>
+          }
+        />
 
         {/* Indexing Progress Banner */}
         {isIndexing && indexingSimulation && (
-          <div className="p-3.5 rounded-[6px] bg-[var(--crs-accent-muted)] border border-[var(--crs-accent-border)] space-y-2">
-            <div className="flex items-center justify-between text-[12px]">
-              <span className="font-medium text-[var(--crs-text-primary)]">
-                {indexingSimulation.stageLabel}
-              </span>
-              <span className="font-mono-code tabular-nums text-[var(--crs-accent)]">
-                {indexingSimulation.progress}%
-              </span>
+          <AlertBanner tone="info" title={indexingSimulation.stageLabel}>
+            <div className="mt-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[11.5px] font-mono-code tabular-nums">
+                <span>Updating repository symbol graph</span>
+                <span className="text-[var(--crs-accent)] font-medium">
+                  {indexingSimulation.progress}%
+                </span>
+              </div>
+              <ProgressBar label="Indexing progress" value={indexingSimulation.progress} />
             </div>
-            <ProgressBar value={indexingSimulation.progress} />
-          </div>
+          </AlertBanner>
         )}
 
         {/* Stale Knowledge Notice */}
         {staleCount > 0 && !isIndexing && (
-          <div className="px-4 py-2.5 rounded-[6px] bg-[var(--crs-warning-bg)] border border-[var(--crs-warning)]/30 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-[12px] text-[var(--crs-warning)]">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>
-                {staleCount} knowledge record{staleCount === 1 ? '' : 's'} marked stale after recent commits. Run Sync Intelligence to refresh symbol references.
-              </span>
-            </div>
-            <Button
-              variant="secondary"
-              size="xs"
-              onClick={() => triggerProjectReindex(activeProject.id)}
-            >
-              Refresh now
-            </Button>
-          </div>
+          <AlertBanner
+            tone="warning"
+            actions={
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => triggerProjectReindex(activeProject.id)}
+              >
+                Refresh now
+              </Button>
+            }
+          >
+            {staleCount} knowledge record{staleCount === 1 ? '' : 's'} marked stale after recent commits. Run Sync Intelligence to refresh symbol references.
+          </AlertBanner>
         )}
 
         {/* Dependency Graph + Node Inspector */}
@@ -172,19 +174,14 @@ export const ProjectIntelligenceView: React.FC = () => {
             />
           </div>
 
-          <aside className="xl:col-span-4 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] p-4 flex flex-col justify-between">
-            {selectedNode ? (
-              <div className="space-y-3.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-[11.5px] font-medium text-[var(--crs-text-muted)] capitalize">
-                      {selectedNode.layer === 'api' ? 'API' : selectedNode.layer} layer
-                    </div>
-                    <h3 className="text-[14px] font-semibold font-mono-code text-[var(--crs-text-primary)] mt-0.5">
-                      {selectedNode.label}
-                    </h3>
-                  </div>
-                  {selectedNode.stale ? (
+          <aside className="xl:col-span-4 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] overflow-hidden flex flex-col justify-between">
+            <div>
+              <div className="px-4 py-2.5 bg-[var(--crs-nav-bg)] border-b border-[var(--crs-border)] flex items-center justify-between">
+                <span className="text-[12.5px] font-semibold text-[var(--crs-text-primary)]">
+                  Module Inspector
+                </span>
+                {selectedNode &&
+                  (selectedNode.stale ? (
                     <span className="text-[11px] font-medium text-[var(--crs-warning)]">
                       Stale
                     </span>
@@ -193,69 +190,90 @@ export const ProjectIntelligenceView: React.FC = () => {
                       <CheckCircle2 className="w-3 h-3" />
                       Synced
                     </span>
-                  )}
-                </div>
+                  ))}
+              </div>
 
-                <div className="text-[11.5px] font-mono-code text-[var(--crs-text-muted)] break-all">
-                  {selectedNode.path}
-                </div>
+              <div className="p-4">
+                {selectedNode ? (
+                  <div className="space-y-3.5">
+                    <div>
+                      <div className="text-[11px] font-medium text-[var(--crs-text-muted)] uppercase tracking-wide">
+                        {selectedNode.layer === 'api' ? 'API' : selectedNode.layer} layer
+                      </div>
+                      <h3 className="text-[14.5px] font-semibold font-mono-code text-[var(--crs-text-primary)] mt-0.5">
+                        {selectedNode.label}
+                      </h3>
+                      <div className="text-[11.5px] font-mono-code text-[var(--crs-text-muted)] break-all mt-1">
+                        {selectedNode.path}
+                      </div>
+                    </div>
 
-                <p className="text-[12.5px] text-[var(--crs-text-secondary)] leading-relaxed">
-                  {selectedNode.summary}
-                </p>
+                    <p className="text-[12.5px] text-[var(--crs-text-secondary)] leading-relaxed">
+                      {selectedNode.summary}
+                    </p>
 
-                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--crs-border)]">
-                  <div>
-                    <div className="text-[11px] text-[var(--crs-text-muted)]">Inbound callers</div>
-                    <div className="mt-1 space-y-1">
-                      {inboundEdges.length === 0 ? (
-                        <span className="text-[11.5px] text-[var(--crs-text-muted)]">Entry point</span>
-                      ) : (
-                        inboundEdges.map((e) => {
-                          const src = projectNodes.find((n) => n.id === e.from);
-                          return (
-                            <div
-                              key={e.id}
-                              className="text-[11.5px] font-mono-code text-[var(--crs-text-primary)]"
-                            >
-                              ← {src?.label}
-                            </div>
-                          );
-                        })
-                      )}
+                    <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[var(--crs-border)]">
+                      <div>
+                        <div className="text-[11px] font-medium text-[var(--crs-text-muted)]">
+                          Inbound callers
+                        </div>
+                        <div className="mt-1.5 space-y-1">
+                          {inboundEdges.length === 0 ? (
+                            <span className="text-[11.5px] text-[var(--crs-text-muted)]">
+                              Entry point
+                            </span>
+                          ) : (
+                            inboundEdges.map((e) => {
+                              const src = projectNodes.find((n) => n.id === e.from);
+                              return (
+                                <div
+                                  key={e.id}
+                                  className="text-[11.5px] font-mono-code text-[var(--crs-text-primary)]"
+                                >
+                                  ← {src?.label}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] font-medium text-[var(--crs-text-muted)]">
+                          Outbound imports
+                        </div>
+                        <div className="mt-1.5 space-y-1">
+                          {outboundEdges.length === 0 ? (
+                            <span className="text-[11.5px] text-[var(--crs-text-muted)]">
+                              Leaf module
+                            </span>
+                          ) : (
+                            outboundEdges.map((e) => {
+                              const dst = projectNodes.find((n) => n.id === e.to);
+                              return (
+                                <div
+                                  key={e.id}
+                                  className="text-[11.5px] font-mono-code text-[var(--crs-text-primary)]"
+                                >
+                                  → {dst?.label}
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[11px] text-[var(--crs-text-muted)]">Outbound imports</div>
-                    <div className="mt-1 space-y-1">
-                      {outboundEdges.length === 0 ? (
-                        <span className="text-[11.5px] text-[var(--crs-text-muted)]">Leaf module</span>
-                      ) : (
-                        outboundEdges.map((e) => {
-                          const dst = projectNodes.find((n) => n.id === e.to);
-                          return (
-                            <div
-                              key={e.id}
-                              className="text-[11.5px] font-mono-code text-[var(--crs-text-primary)]"
-                            >
-                              → {dst?.label}
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
+                ) : (
+                  <div className="text-[12px] text-[var(--crs-text-muted)]">
+                    No dependency modules indexed for this project yet.
                   </div>
-                </div>
+                )}
               </div>
-            ) : (
-              <div className="text-[12px] text-[var(--crs-text-muted)]">
-                No dependency modules indexed for this project yet.
-              </div>
-            )}
+            </div>
 
-            <div className="pt-3 mt-4 border-t border-[var(--crs-border)] flex items-center justify-between text-[11.5px] text-[var(--crs-text-secondary)] tabular-nums">
+            <div className="px-4 py-2.5 bg-[var(--crs-nav-bg)] border-t border-[var(--crs-border)] flex items-center justify-between text-[11.5px] text-[var(--crs-text-secondary)] tabular-nums">
               <span>Exported symbols</span>
-              <span className="font-mono-code text-[var(--crs-text-primary)]">
+              <span className="font-mono-code font-medium text-[var(--crs-text-primary)]">
                 {selectedNode?.symbols ?? 0}
               </span>
             </div>
@@ -263,9 +281,9 @@ export const ProjectIntelligenceView: React.FC = () => {
         </div>
 
         {/* Inspectable Knowledge Memory */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1" role="group" aria-label="Knowledge categories">
+        <section className="space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--crs-border)]">
+            <div className="flex items-center gap-1 -mb-px overflow-x-auto" role="group" aria-label="Knowledge categories">
               {(
                 [
                   { id: 'all', label: 'All Memory' },
@@ -274,30 +292,33 @@ export const ProjectIntelligenceView: React.FC = () => {
                   { id: 'symbol', label: 'Code Symbols' },
                   { id: 'document', label: 'Documentation' },
                 ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setKindFilter(tab.id)}
-                  aria-pressed={kindFilter === tab.id}
-                  className={`h-7 px-2.5 rounded-[6px] text-[12px] cursor-pointer whitespace-nowrap ${
-                    kindFilter === tab.id
-                      ? 'bg-[var(--crs-accent-muted)] text-[var(--crs-accent)] font-medium'
-                      : 'text-[var(--crs-text-secondary)] hover:bg-[var(--crs-hover)]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              ).map((tab) => {
+                const active = kindFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setKindFilter(tab.id)}
+                    aria-pressed={active}
+                    className={`h-9 px-3 text-[12.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'border-[var(--crs-accent)] text-[var(--crs-text-primary)] font-semibold'
+                        : 'border-transparent text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] hover:border-[var(--crs-border-strong)]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--crs-text-secondary)] cursor-pointer">
+            <div className="flex items-center gap-3 pb-2">
+              <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--crs-text-secondary)] cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={staleOnly}
                   onChange={(e) => setStaleOnly(e.target.checked)}
-                  className="accent-[var(--crs-accent)]"
+                  className="accent-[var(--crs-accent-btn)]"
                 />
                 <span>Stale only</span>
               </label>
@@ -310,7 +331,7 @@ export const ProjectIntelligenceView: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search project memory…"
                   aria-label="Search project memory"
-                  className="w-full h-7 pl-8 pr-2.5 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] text-[12px] text-[var(--crs-text-primary)]"
+                  className="w-full h-8 pl-8 pr-2.5 rounded-[4px] bg-[var(--crs-surface)] border border-[var(--crs-border-strong)] text-[12px] text-[var(--crs-text-primary)]"
                 />
               </div>
             </div>
@@ -328,7 +349,7 @@ export const ProjectIntelligenceView: React.FC = () => {
               }}
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {filteredKnowledge.map((item) => {
                 const Icon =
                   item.kind === 'architecture'
@@ -345,10 +366,10 @@ export const ProjectIntelligenceView: React.FC = () => {
                     className="p-4 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] flex flex-col justify-between gap-2.5"
                   >
                     <div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--crs-text-muted)]">
+                      <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--crs-text-muted)]">
                         <span className="inline-flex items-center gap-1.5 capitalize">
                           <Icon className="w-3.5 h-3.5 text-[var(--crs-accent)]" />
-                          <span>{item.kind}</span>
+                          <span className="text-[var(--crs-text-secondary)] font-medium">{item.kind}</span>
                           {item.symbolKind && <span>· {item.symbolKind}</span>}
                         </span>
                         {item.stale ? (
@@ -360,23 +381,23 @@ export const ProjectIntelligenceView: React.FC = () => {
                         )}
                       </div>
 
-                      <h3 className="text-[13.5px] font-semibold text-[var(--crs-text-primary)] mt-1.5">
+                      <h3 className="text-[14px] font-semibold text-[var(--crs-text-primary)] mt-1.5">
                         {item.title}
                       </h3>
-                      <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-1">
+                      <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-1 leading-relaxed">
                         {item.summary}
                       </p>
                       <p className="text-[12px] text-[var(--crs-text-muted)] mt-1.5 leading-relaxed">
                         {item.detail}
                       </p>
                       {item.stale && item.staleReason && (
-                        <p className="text-[11.5px] text-[var(--crs-warning)] mt-2">
+                        <p className="text-[11.5px] text-[var(--crs-warning)] mt-2 font-medium">
                           {item.staleReason}
                         </p>
                       )}
                     </div>
 
-                    <div className="pt-2 border-t border-[var(--crs-border)] flex items-center justify-between text-[11px] font-mono-code text-[var(--crs-text-muted)]">
+                    <div className="pt-2.5 border-t border-[var(--crs-border)] flex items-center justify-between text-[11px] font-mono-code text-[var(--crs-text-muted)]">
                       <span className="truncate">Source: {item.sourcePath}</span>
                       {item.referencesCount !== undefined && (
                         <span className="shrink-0 tabular-nums">

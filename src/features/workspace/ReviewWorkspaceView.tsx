@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   GitBranch,
@@ -18,6 +18,7 @@ import {
   EmptyState,
   FindingStatusText,
   GitHostBadge,
+  handleTabKeyDown,
   ProgressBar,
   ReviewStatusText,
   SeverityLabel,
@@ -28,11 +29,96 @@ import { FindingsInspectorPanel } from './FindingsInspectorPanel';
 
 const TABS: { id: WorkspaceTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
-  { id: 'files', label: 'Files Changed' },
+  { id: 'files', label: 'Changes' },
   { id: 'findings', label: 'Findings' },
   { id: 'security', label: 'Security' },
   { id: 'history', label: 'Review History' },
 ];
+
+const MIN_DIFF = 280;
+const DIVIDER = 4;
+const FILES = { min: 190, max: 360 };
+const INSPECTOR = { min: 300, max: 540 };
+
+function paneLayout(width: number, preferredFiles: number, preferredInspector: number) {
+  const hasFiles = preferredFiles > 0;
+  const hasInspector = preferredInspector > 0;
+  const filesMin = hasFiles ? FILES.min : 0;
+  const inspectorMin = hasInspector ? INSPECTOR.min : 0;
+  const space = width - MIN_DIFF - DIVIDER * (Number(hasFiles) + Number(hasInspector));
+  const extra = Math.max(0, space - filesMin - inspectorMin);
+  const filesExtra = Math.max(0, Math.min(FILES.max, preferredFiles) - filesMin);
+  const inspectorExtra = Math.max(0, Math.min(INSPECTOR.max, preferredInspector) - inspectorMin);
+  const requested = filesExtra + inspectorExtra;
+  // Share the available space above the minimums without changing saved preferences on resize.
+  const scale = requested > extra ? extra / requested : 1;
+  const files = filesMin + Math.round(filesExtra * scale);
+  const inspector = inspectorMin + Math.round(inspectorExtra * scale);
+  return {
+    files,
+    inspector,
+    filesMax: Math.min(FILES.max, space - inspector),
+    inspectorMax: Math.min(INSPECTOR.max, space - files),
+    resizable: extra >= 16,
+  };
+}
+
+function PaneDivider({ label, side, width, min, max, onResize }: {
+  label: string;
+  side: 'left' | 'right';
+  width: number;
+  min: number;
+  max: number;
+  onResize: (width: number) => void;
+}) {
+  const drag = useRef<{ x: number; width: number } | null>(null);
+  const direction = side === 'left' ? 1 : -1;
+  const resize = (next: number) => {
+    const bounded = Math.min(max, Math.max(min, Math.round(next)));
+    if (bounded !== width) onResize(bounded);
+  };
+
+  if (max <= min) {
+    return <div aria-hidden="true" className="shrink-0" style={{ width: DIVIDER }} />;
+  }
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={width}
+      tabIndex={0}
+      style={{ width: DIVIDER }}
+      className="shrink-0 touch-none cursor-col-resize hover:bg-[var(--crs-accent)]/60 focus-visible:bg-[var(--crs-accent)]/60"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { x: event.clientX, width };
+      }}
+      onPointerMove={(event) => {
+        if (drag.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
+          resize(drag.current.width + direction * (event.clientX - drag.current.x));
+        }
+      }}
+      onLostPointerCapture={() => { drag.current = null; }}
+      onKeyDown={(event) => {
+        const keys: Record<string, number> = {
+          ArrowLeft: width - direction * 16,
+          ArrowRight: width + direction * 16,
+          Home: min,
+          End: max,
+        };
+        const next = keys[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        resize(next);
+      }}
+    />
+  );
+}
 
 export const ReviewWorkspaceView: React.FC = () => {
   const {
@@ -60,6 +146,39 @@ export const ReviewWorkspaceView: React.FC = () => {
   } = useApp();
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(0);
+  const layout = paneLayout(
+    containerWidth,
+    preferences.leftPanelCollapsed ? 0 : preferences.leftPanelWidth,
+    preferences.rightPanelCollapsed ? 0 : preferences.rightPanelWidth
+  );
+  const diffRef = useRef<HTMLDivElement>(null);
+  const filesRef = useRef<HTMLDivElement>(null);
+  const inspectorRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const measure = () => setContainerWidth(Math.floor(container.getBoundingClientRect().width));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [activePr?.id]);
+
+  useEffect(() => {
+    diffRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [workspaceTab, containerWidth]);
+
+  useEffect(() => {
+    if (preferences.leftPanelCollapsed) return;
+    filesRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [preferences.leftPanelCollapsed]);
+
+  useEffect(() => {
+    if (preferences.rightPanelCollapsed) return;
+    inspectorRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [preferences.rightPanelCollapsed]);
 
   const prFindings = useMemo(
     () => (activePr ? findings.filter((f) => f.prId === activePr.id) : []),
@@ -87,8 +206,8 @@ export const ReviewWorkspaceView: React.FC = () => {
         <div className="max-w-md w-full">
           <EmptyState
             title="No pull request or local diff loaded"
-            description="Import a local Git repository in Projects (or create the local fixture Git repo from Overview) to inspect real diffs and run evidence-based reviews."
-            actionLabel="Go to Projects"
+            description="Import a local Git repository in Repositories (or create the local fixture Git repo from Overview) to inspect real diffs and run evidence-based reviews."
+            actionLabel="Go to Repositories"
             onAction={() => setActiveScreen('projects')}
           />
         </div>
@@ -98,30 +217,14 @@ export const ReviewWorkspaceView: React.FC = () => {
 
   const isRunningThisPr = reviewSimulation?.prId === activePr.id;
 
-  const startDrag = (side: 'left' | 'right') => (e: React.PointerEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startLeft = preferences.leftPanelWidth;
-    const startRight = preferences.rightPanelWidth;
-
-    const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX;
-      if (side === 'left') {
-        const next = Math.max(190, Math.min(360, startLeft + dx));
-        updatePreferences({ leftPanelWidth: next });
-      } else {
-        const next = Math.max(300, Math.min(540, startRight - dx));
-        updatePreferences({ rightPanelWidth: next });
-      }
-    };
-
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+  const resizePane = (side: 'left' | 'right', width: number) => {
+    // When both panels were constrained, anchor the other pane at its actual width.
+    const leftPanelWidth = side === 'left' ? width : layout.files;
+    const rightPanelWidth = side === 'right' ? width : layout.inspector;
+    updatePreferences({
+      ...(!preferences.leftPanelCollapsed && { leftPanelWidth }),
+      ...(!preferences.rightPanelCollapsed && { rightPanelWidth }),
+    });
   };
 
   const handleCopyFix = (fix: string) => {
@@ -133,14 +236,14 @@ export const ReviewWorkspaceView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col min-w-0 bg-[var(--crs-bg)]">
-      {/* PR Context Header */}
-      <div className="px-4 py-2.5 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+      {/* Pajamas Merge Request Context Header */}
+      <div className="px-2 sm:px-5 py-3 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0 flex-1 flex-wrap sm:flex-nowrap basis-full sm:basis-auto">
           <select
             aria-label="Switch active pull request"
             value={activePr.id}
             onChange={(e) => openPrInWorkspace(e.target.value)}
-            className="h-7 px-2 rounded-[6px] bg-[var(--crs-elevated)] border border-[var(--crs-border)] text-[12px] font-mono-code text-[var(--crs-text-primary)] max-w-[230px] shrink-0 cursor-pointer"
+            className="h-8 px-2.5 rounded-[4px] bg-[var(--crs-nav-bg)] border border-[var(--crs-border-strong)] text-[12px] font-mono-code text-[var(--crs-text-primary)] max-w-full sm:max-w-[240px] shrink-0 cursor-pointer"
           >
             {pullRequests.map((pr) => {
               const prefix = pr.host === 'gitlab' ? `!${pr.number}` : `#${pr.number}`;
@@ -157,14 +260,14 @@ export const ReviewWorkspaceView: React.FC = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <GitHostBadge host={activePr.host} showLabel={false} />
-              <h1 className="text-[13.5px] font-semibold text-[var(--crs-text-primary)] truncate">
+              <h1 className="text-[15px] font-semibold text-[var(--crs-text-primary)] truncate">
                 {activePr.title}
               </h1>
             </div>
-            <div className="flex items-center gap-2 text-[11.5px] text-[var(--crs-text-secondary)] mt-0.5 flex-wrap">
+            <div className="flex items-center gap-2 text-[12px] text-[var(--crs-text-secondary)] mt-0.5 flex-wrap">
               <span>{activePr.author}</span>
               <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 font-mono-code text-[11px]">
+              <span className="inline-flex items-center gap-1 font-mono-code text-[11.5px]">
                 <GitBranch className="w-3 h-3 text-[var(--crs-text-muted)]" />
                 {activePr.sourceBranch} → {activePr.targetBranch}
               </span>
@@ -174,8 +277,8 @@ export const ReviewWorkspaceView: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden xl:flex items-center gap-2 text-[11.5px] font-mono-code tabular-nums text-[var(--crs-text-secondary)] pr-2">
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="hidden xl:flex items-center gap-2 text-[12px] font-mono-code tabular-nums text-[var(--crs-text-secondary)]">
             <span className="text-[var(--crs-success)]">+{activePr.additions}</span>
             <span className="text-[var(--crs-error)]">-{activePr.deletions}</span>
             <span aria-hidden="true">·</span>
@@ -200,20 +303,20 @@ export const ReviewWorkspaceView: React.FC = () => {
 
       {/* Live Review Progress Banner */}
       {isRunningThisPr && reviewSimulation && (
-        <div className="px-4 py-2 bg-[var(--crs-accent-muted)] border-b border-[var(--crs-accent-border)] flex items-center gap-4 shrink-0">
-          <span className="text-[12px] font-medium text-[var(--crs-text-primary)] whitespace-nowrap">
+        <div className="px-5 py-2 bg-[var(--crs-info-bg)] border-b border-[var(--crs-info-border)] flex items-center gap-4 shrink-0">
+          <span className="text-[12.5px] font-medium text-[var(--crs-text-primary)] whitespace-nowrap">
             {reviewSimulation.stageLabel}
           </span>
-          <ProgressBar value={reviewSimulation.progress} className="max-w-xs" />
-          <span className="text-[11px] font-mono-code tabular-nums text-[var(--crs-accent)]">
+          <ProgressBar label="Review progress" value={reviewSimulation.progress} className="max-w-xs" />
+          <span className="text-[11.5px] font-mono-code tabular-nums text-[var(--crs-accent)] font-medium">
             {reviewSimulation.progress}%
           </span>
         </div>
       )}
 
-      {/* Workspace Tabs + Panel Collapse Controls */}
-      <div className="h-9 px-4 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] flex items-center justify-between gap-4 shrink-0">
-        <div className="flex items-center gap-1 h-full" role="tablist" aria-label="Review workspace views">
+      {/* Pajamas Underline Tabs + Panel Collapse Controls */}
+      <div className="h-10 px-2 sm:px-5 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] flex items-center justify-between gap-4 shrink-0">
+        <div className="flex items-center gap-4 h-full overflow-x-auto" role="tablist" aria-label="Review workspace views" onKeyDown={handleTabKeyDown}>
           {TABS.map((tab) => {
             const active = workspaceTab === tab.id;
             const badgeCount =
@@ -233,16 +336,17 @@ export const ReviewWorkspaceView: React.FC = () => {
                 type="button"
                 role="tab"
                 aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 onClick={() => setWorkspaceTab(tab.id)}
-                className={`h-full px-2.5 inline-flex items-center gap-1.5 text-[12px] border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`h-full px-1 inline-flex items-center gap-1.5 text-[13px] border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'border-[var(--crs-accent)] text-[var(--crs-text-primary)] font-medium'
+                    ? 'border-[var(--crs-accent)] text-[var(--crs-text-primary)] font-semibold'
                     : 'border-transparent text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)]'
                 }`}
               >
                 <span>{tab.label}</span>
                 {badgeCount !== undefined && (
-                  <span className="text-[11px] font-mono-code tabular-nums text-[var(--crs-text-muted)]">
+                  <span className="text-[11.5px] font-mono-code tabular-nums text-[var(--crs-text-muted)]">
                     {badgeCount}
                   </span>
                 )}
@@ -260,14 +364,14 @@ export const ReviewWorkspaceView: React.FC = () => {
               }
               aria-label={preferences.leftPanelCollapsed ? 'Show file tree panel' : 'Hide file tree panel'}
               title="Toggle file tree"
-              className="h-6 px-1.5 inline-flex items-center gap-1 rounded-[5px] text-[11px] text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] hover:bg-[var(--crs-hover)] cursor-pointer"
+              className="h-7 px-2 inline-flex items-center gap-1.5 rounded-[4px] text-[12px] text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] hover:bg-[var(--crs-hover)] cursor-pointer transition-colors"
             >
               {preferences.leftPanelCollapsed ? (
                 <PanelLeftOpen className="w-3.5 h-3.5" />
               ) : (
                 <PanelLeftClose className="w-3.5 h-3.5" />
               )}
-              <span className="hidden md:inline">Files</span>
+              <span className="hidden md:inline">File tree</span>
             </button>
             <button
               type="button"
@@ -276,7 +380,7 @@ export const ReviewWorkspaceView: React.FC = () => {
               }
               aria-label={preferences.rightPanelCollapsed ? 'Show inspector panel' : 'Hide inspector panel'}
               title="Toggle findings inspector (])"
-              className="h-6 px-1.5 inline-flex items-center gap-1 rounded-[5px] text-[11px] text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] hover:bg-[var(--crs-hover)] cursor-pointer"
+              className="h-7 px-2 inline-flex items-center gap-1.5 rounded-[4px] text-[12px] text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] hover:bg-[var(--crs-hover)] cursor-pointer transition-colors"
             >
               {preferences.rightPanelCollapsed ? (
                 <PanelRightOpen className="w-3.5 h-3.5" />
@@ -290,21 +394,22 @@ export const ReviewWorkspaceView: React.FC = () => {
       </div>
 
       {/* Main Workspace Body */}
-      <div className="flex-1 min-h-0 overflow-hidden" ref={containerRef}>
+      <div className="flex-1 min-h-0 overflow-hidden @container" ref={containerRef}>
         {workspaceTab === 'files' && (
-          <div className="h-full flex min-w-0">
-            {/* Left Resizable Panel: File Tree */}
+          <div className="review-panes h-full flex min-w-0 overflow-x-auto">
             {!preferences.leftPanelCollapsed && (
               <>
                 <div
-                  style={{ width: `${preferences.leftPanelWidth}px` }}
-                  className="shrink-0 h-full overflow-hidden border-r border-[var(--crs-border)]"
+                  ref={filesRef}
+                  style={{ width: layout.files }}
+                  className="review-files shrink-0 h-full overflow-hidden border-r border-[var(--crs-border)]"
                 >
                   <FileTreePanel
                     files={activePr.files}
                     findings={prFindings}
                     selectedFilePath={activeFile?.path ?? ''}
                     onSelectFile={(path) => {
+                      diffRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
                       setSelectedFilePath(path);
                       const firstInFile = prFindings.find((f) => f.filePath === path);
                       setHighlightedLine(firstInFile?.lineNumber ?? null);
@@ -313,26 +418,18 @@ export const ReviewWorkspaceView: React.FC = () => {
                   />
                 </div>
 
-                {/* Left Resize Handle */}
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize file tree panel"
-                  tabIndex={0}
-                  onPointerDown={startDrag('left')}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowLeft')
-                      updatePreferences({ leftPanelWidth: Math.max(190, preferences.leftPanelWidth - 16) });
-                    if (e.key === 'ArrowRight')
-                      updatePreferences({ leftPanelWidth: Math.min(360, preferences.leftPanelWidth + 16) });
-                  }}
-                  className="w-1 bg-transparent hover:bg-[var(--crs-accent)]/60 cursor-col-resize shrink-0 transition-colors"
+                <PaneDivider
+                  side="left"
+                  label="Resize file tree panel"
+                  width={layout.files}
+                  min={FILES.min}
+                  max={layout.resizable ? layout.filesMax : FILES.min}
+                  onResize={(width) => resizePane("left", width)}
                 />
               </>
             )}
 
-            {/* Center Flexible Panel: Diff Viewer */}
-            <div className="flex-1 min-w-0 h-full overflow-hidden">
+            <div ref={diffRef} style={{ minWidth: MIN_DIFF }} className="review-diff @container flex-1 h-full overflow-hidden">
               <DiffViewer
                 files={activePr.files}
                 activeFile={activeFile}
@@ -360,27 +457,21 @@ export const ReviewWorkspaceView: React.FC = () => {
               />
             </div>
 
-            {/* Right Resizable Panel: Findings Inspector */}
             {!preferences.rightPanelCollapsed && (
               <>
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize inspector panel"
-                  tabIndex={0}
-                  onPointerDown={startDrag('right')}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowLeft')
-                      updatePreferences({ rightPanelWidth: Math.min(540, preferences.rightPanelWidth + 16) });
-                    if (e.key === 'ArrowRight')
-                      updatePreferences({ rightPanelWidth: Math.max(300, preferences.rightPanelWidth - 16) });
-                  }}
-                  className="w-1 bg-transparent hover:bg-[var(--crs-accent)]/60 cursor-col-resize shrink-0 transition-colors"
+                <PaneDivider
+                  side="right"
+                  label="Resize inspector panel"
+                  width={layout.inspector}
+                  min={INSPECTOR.min}
+                  max={layout.resizable ? layout.inspectorMax : INSPECTOR.min}
+                  onResize={(width) => resizePane("right", width)}
                 />
 
                 <div
-                  style={{ width: `${preferences.rightPanelWidth}px` }}
-                  className="shrink-0 h-full overflow-hidden border-l border-[var(--crs-border)]"
+                  ref={inspectorRef}
+                  style={{ width: layout.inspector }}
+                  className="review-inspector shrink-0 h-full overflow-hidden border-l border-[var(--crs-border)]"
                 >
                   <FindingsInspectorPanel
                     pr={activePr}
@@ -404,67 +495,67 @@ export const ReviewWorkspaceView: React.FC = () => {
         {workspaceTab === 'overview' && (
           <div className="h-full overflow-y-auto p-6 max-w-4xl">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pb-5 border-b border-[var(--crs-border)]">
-              <div className="p-3.5 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
-                <div className="text-[11px] text-[var(--crs-text-muted)]">Risk Assessment</div>
-                <div className="text-[15px] font-semibold capitalize text-[var(--crs-text-primary)] mt-1">
+              <div className="p-4 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
+                <div className="text-[12px] text-[var(--crs-text-muted)]">Risk Assessment</div>
+                <div className="text-[16px] font-semibold font-display capitalize text-[var(--crs-text-primary)] mt-1">
                   {activePr.riskAssessment}
                 </div>
-                <div className="text-[11.5px] text-[var(--crs-text-secondary)] mt-0.5">
+                <div className="text-[12px] text-[var(--crs-text-secondary)] mt-0.5">
                   Commit <span className="font-mono-code">{activePr.commitSha}</span>
                 </div>
               </div>
-              <div className="p-3.5 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
-                <div className="text-[11px] text-[var(--crs-text-muted)]">Active Findings</div>
-                <div className="text-[15px] font-semibold tabular-nums text-[var(--crs-text-primary)] mt-1">
+              <div className="p-4 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
+                <div className="text-[12px] text-[var(--crs-text-muted)]">Active Findings</div>
+                <div className="text-[16px] font-semibold font-display tabular-nums text-[var(--crs-text-primary)] mt-1">
                   {activeCounts.total} open
                 </div>
-                <div className="text-[11.5px] text-[var(--crs-text-secondary)] tabular-nums mt-0.5">
+                <div className="text-[12px] text-[var(--crs-text-secondary)] tabular-nums mt-0.5">
                   {activeCounts.critical} critical · {activeCounts.high} high · {activeCounts.medium} medium
                 </div>
               </div>
-              <div className="p-3.5 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
-                <div className="text-[11px] text-[var(--crs-text-muted)]">Diff Footprint</div>
-                <div className="text-[15px] font-semibold tabular-nums text-[var(--crs-text-primary)] mt-1">
+              <div className="p-4 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
+                <div className="text-[12px] text-[var(--crs-text-muted)]">Diff Footprint</div>
+                <div className="text-[16px] font-semibold font-display tabular-nums text-[var(--crs-text-primary)] mt-1">
                   {activePr.files.length} changed files
                 </div>
-                <div className="text-[11.5px] font-mono-code tabular-nums mt-0.5">
+                <div className="text-[12px] font-mono-code tabular-nums mt-0.5">
                   <span className="text-[var(--crs-success)]">+{activePr.additions}</span>{' '}
                   <span className="text-[var(--crs-error)]">-{activePr.deletions}</span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-5 space-y-5">
+            <div className="mt-5 space-y-6">
               <section>
-                <h2 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
+                <h2 className="text-[14px] font-semibold text-[var(--crs-text-primary)]">
                   Pull Request Description
                 </h2>
-                <p className="text-[13px] text-[var(--crs-text-secondary)] mt-1.5 leading-relaxed">
+                <p className="text-[13.5px] text-[var(--crs-text-secondary)] mt-1.5 leading-relaxed">
                   {activePr.description}
                 </p>
               </section>
 
               <section>
-                <h2 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
+                <h2 className="text-[14px] font-semibold text-[var(--crs-text-primary)]">
                   AI Review Summary
                 </h2>
-                <p className="text-[13px] text-[var(--crs-text-secondary)] mt-1.5 leading-relaxed">
+                <p className="text-[13.5px] text-[var(--crs-text-secondary)] mt-1.5 leading-relaxed">
                   {activePr.aiSummary}
                 </p>
               </section>
 
               <section>
-                <div className="flex items-center justify-between mb-2">
-                  <h2 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h2 className="text-[14px] font-semibold text-[var(--crs-text-primary)]">
                     Priority Findings
                   </h2>
-                  <Button variant="ghost" size="xs" onClick={() => setWorkspaceTab('files')}>
+                  <Button variant="secondary" size="xs" onClick={() => setWorkspaceTab('files')}>
                     Open diff workspace
                   </Button>
                 </div>
                 <div className="divide-y divide-[var(--crs-border)] border border-[var(--crs-border)] rounded-[6px] bg-[var(--crs-surface)]">
                   {prFindings.length === 0 ? (
-                    <div className="p-4 text-[12px] text-[var(--crs-text-secondary)] flex items-center gap-2">
+                    <div className="p-4 text-[12.5px] text-[var(--crs-text-secondary)] flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-[var(--crs-success)]" />
                       No findings reported yet. Click “Run AI Review” to analyze this change.
                     </div>
@@ -474,16 +565,16 @@ export const ReviewWorkspaceView: React.FC = () => {
                         key={f.id}
                         type="button"
                         onClick={() => navigateToFinding(f)}
-                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-4 text-left hover:bg-[var(--crs-hover)] cursor-pointer"
+                        className="w-full px-4 py-3 flex items-center justify-between gap-4 text-left hover:bg-[var(--crs-hover)] cursor-pointer transition-colors"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <SeverityLabel severity={f.severity} compact />
-                            <span className="text-[12.5px] font-medium text-[var(--crs-text-primary)] truncate">
+                            <span className="text-[13px] font-medium text-[var(--crs-text-primary)] truncate">
                               {f.title}
                             </span>
                           </div>
-                          <div className="text-[11.5px] font-mono-code text-[var(--crs-text-muted)] mt-0.5">
+                          <div className="text-[12px] font-mono-code text-[var(--crs-text-muted)] mt-0.5">
                             {f.filePath}:{f.lineNumber}
                           </div>
                         </div>
@@ -498,7 +589,7 @@ export const ReviewWorkspaceView: React.FC = () => {
         )}
 
         {workspaceTab === 'findings' && (
-          <div className="h-full overflow-y-auto p-5">
+          <div className="h-full overflow-y-auto p-6">
             {prFindings.length === 0 ? (
               <EmptyState
                 title="No findings on this pull request"
@@ -507,57 +598,62 @@ export const ReviewWorkspaceView: React.FC = () => {
                 onAction={() => startReviewSimulation(activePr.id)}
               />
             ) : (
-              <div className="border border-[var(--crs-border)] rounded-[6px] bg-[var(--crs-surface)] overflow-hidden">
+              <div
+                role="region"
+                aria-label="Review findings"
+                tabIndex={0}
+                className="border border-[var(--crs-border)] rounded-[6px] bg-[var(--crs-surface)] overflow-x-auto"
+              >
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[var(--crs-border)] text-[11.5px] text-[var(--crs-text-muted)]">
-                      <th className="py-2 px-3 font-medium">Severity</th>
-                      <th className="py-2 px-3 font-medium">Finding</th>
-                      <th className="py-2 px-3 font-medium">Location</th>
-                      <th className="py-2 px-3 font-medium">Confidence</th>
-                      <th className="py-2 px-3 font-medium">Status</th>
-                      <th className="py-2 px-3 font-medium text-right">Actions</th>
+                    <tr className="bg-[var(--crs-nav-bg)] border-b border-[var(--crs-border)] text-[12px] text-[var(--crs-text-secondary)]">
+                      <th className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] font-semibold">Severity</th>
+                      <th className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] font-semibold">Finding</th>
+                      <th className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] font-semibold">Location</th>
+                      <th className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] font-semibold">Confidence</th>
+                      <th className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] font-semibold">Status</th>
+                      <th className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] font-semibold text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--crs-border)]">
                     {prFindings.map((finding) => (
-                      <tr key={finding.id} className="hover:bg-[var(--crs-hover)]">
-                        <td className="py-2.5 px-3">
+                      <tr key={finding.id} className="hover:bg-[var(--crs-hover)] transition-colors">
+                        <td className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)]">
                           <SeverityLabel severity={finding.severity} />
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)]">
                           <button
                             type="button"
                             onClick={() => navigateToFinding(finding)}
-                            className="text-left text-[12.5px] font-medium text-[var(--crs-text-primary)] hover:text-[var(--crs-accent)] cursor-pointer"
+                            className="text-left text-[13px] font-medium text-[var(--crs-text-primary)] hover:text-[var(--crs-accent)] cursor-pointer"
                           >
                             {finding.title}
                           </button>
-                          <div className="text-[11.5px] text-[var(--crs-text-secondary)] truncate max-w-md">
+                          <div className="text-[12px] text-[var(--crs-text-secondary)] truncate max-w-md">
                             {finding.violatedRuleName ?? finding.category}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 font-mono-code text-[11.5px] text-[var(--crs-text-secondary)]">
+                        <td className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] font-mono-code text-[12px] text-[var(--crs-text-secondary)] [overflow-wrap:anywhere] min-w-[160px]">
                           {finding.filePath}:{finding.lineNumber}
                         </td>
-                        <td className="py-2.5 px-3 font-mono-code tabular-nums text-[12px] text-[var(--crs-text-primary)]">
+                        <td className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] font-mono-code tabular-nums text-[12.5px] text-[var(--crs-text-primary)]">
                           {finding.confidence}%
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)]">
                           <FindingStatusText status={finding.status} />
                         </td>
-                        <td className="py-2.5 px-3 text-right">
+                        <td className="py-[var(--crs-row-py)] px-[var(--crs-cell-px)] text-right">
                           <div className="inline-flex items-center gap-1">
                             <Button
                               variant="ghost"
-                              size="xs"
+                              size="sm"
                               onClick={() => updateFindingStatus(finding.id, 'accepted')}
                             >
                               Accept
                             </Button>
                             <Button
                               variant="ghost"
-                              size="xs"
+                              size="sm"
                               onClick={() => updateFindingStatus(finding.id, 'dismissed')}
                             >
                               Dismiss
@@ -574,7 +670,7 @@ export const ReviewWorkspaceView: React.FC = () => {
         )}
 
         {workspaceTab === 'security' && (
-          <div className="h-full overflow-y-auto p-5 max-w-4xl">
+          <div className="h-full overflow-y-auto p-6 max-w-4xl">
             {securityFindings.length === 0 ? (
               <EmptyState
                 title="No security vulnerabilities flagged on this PR"
@@ -583,7 +679,7 @@ export const ReviewWorkspaceView: React.FC = () => {
                 onAction={() => setActiveScreen('security')}
               />
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {securityFindings.map((f) => (
                   <div
                     key={f.id}
@@ -606,7 +702,7 @@ export const ReviewWorkspaceView: React.FC = () => {
                             </>
                           )}
                         </div>
-                        <h3 className="text-[13.5px] font-semibold text-[var(--crs-text-primary)] mt-1">
+                        <h3 className="text-[14px] font-semibold text-[var(--crs-text-primary)] mt-1">
                           {f.title}
                         </h3>
                       </div>
@@ -615,10 +711,10 @@ export const ReviewWorkspaceView: React.FC = () => {
                         Inspect in diff
                       </Button>
                     </div>
-                    <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-2 leading-relaxed">
+                    <p className="text-[13px] text-[var(--crs-text-secondary)] mt-2 leading-relaxed">
                       {f.explanation}
                     </p>
-                    <pre className="mt-2.5 p-2.5 rounded-[6px] bg-[var(--crs-code-bg)] border border-[var(--crs-border)] font-mono-code text-[11.5px] text-[var(--crs-success)] overflow-x-auto">
+                    <pre className="mt-3 p-3 rounded-[4px] bg-[var(--crs-code-bg)] border border-[var(--crs-border)] font-mono-code text-[12px] text-[var(--crs-success)] overflow-x-auto">
                       {f.suggestedFix}
                     </pre>
                   </div>
@@ -629,7 +725,7 @@ export const ReviewWorkspaceView: React.FC = () => {
         )}
 
         {workspaceTab === 'history' && (
-          <div className="h-full overflow-y-auto p-5 max-w-4xl">
+          <div className="h-full overflow-y-auto p-6 max-w-4xl">
             {activePr.reviewHistory.length === 0 ? (
               <EmptyState
                 title="No review runs recorded yet"
@@ -640,9 +736,9 @@ export const ReviewWorkspaceView: React.FC = () => {
             ) : (
               <div className="border border-[var(--crs-border)] rounded-[6px] bg-[var(--crs-surface)] divide-y divide-[var(--crs-border)]">
                 {activePr.reviewHistory.map((run) => (
-                  <div key={run.id} className="p-3.5 flex items-start justify-between gap-4">
+                  <div key={run.id} className="p-4 flex items-start justify-between gap-4">
                     <div>
-                      <div className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--crs-text-primary)]">
+                      <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--crs-text-primary)]">
                         <span className="font-mono-code">{run.model}</span>
                         <span className="text-[var(--crs-text-muted)]">·</span>
                         <span className="capitalize">{run.mode} mode</span>
@@ -651,11 +747,11 @@ export const ReviewWorkspaceView: React.FC = () => {
                           {run.commitSha}
                         </span>
                       </div>
-                      <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1">
+                      <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-1">
                         {run.summary}
                       </p>
                     </div>
-                    <div className="text-right shrink-0 font-mono-code tabular-nums text-[11.5px] text-[var(--crs-text-secondary)]">
+                    <div className="text-right shrink-0 font-mono-code tabular-nums text-[12px] text-[var(--crs-text-secondary)]">
                       <div>
                         {formatTokenCount(run.tokensUsed)} tok · ${run.estimatedCostUsd.toFixed(2)}
                       </div>

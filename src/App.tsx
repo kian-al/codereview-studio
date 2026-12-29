@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { AppProvider, useApp } from './state/AppContext';
 import { TitleBar } from './components/shell/TitleBar';
 import { Sidebar } from './components/shell/Sidebar';
@@ -18,8 +18,8 @@ import { ProjectsView } from './features/projects/ProjectsView';
 import { ProjectIntelligenceView } from './features/intelligence/ProjectIntelligenceView';
 import { ProjectRulesView } from './features/rules/ProjectRulesView';
 import { SecurityCenterView } from './features/security/SecurityCenterView';
-import { SettingsView } from './features/settings/SettingsView';
-import { OnboardingView } from './features/onboarding/OnboardingView';
+const SettingsView = lazy(() => import('./features/settings/SettingsView').then(module => ({ default: module.SettingsView })));
+const OnboardingView = lazy(() => import('./features/onboarding/OnboardingView').then(module => ({ default: module.OnboardingView })));
 
 const DesktopWorkspaceShell: React.FC = () => {
   const { activeScreen, toasts, dismissToast } = useApp();
@@ -55,13 +55,15 @@ const DesktopWorkspaceShell: React.FC = () => {
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <Sidebar />
         <main className="flex-1 min-w-0 min-h-0 overflow-hidden" aria-label="Workspace content">
-          {renderScreen()}
+          <Suspense fallback={<p role="status" className="p-6">Loading screen…</p>}>
+            {renderScreen()}
+          </Suspense>
         </main>
       </div>
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
       <StatusBar />
       <CommandPalette />
       <ShortcutsModal />
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 };

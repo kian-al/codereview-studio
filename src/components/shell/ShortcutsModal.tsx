@@ -25,9 +25,9 @@ export const ShortcutsModal: React.FC = () => {
     >
       <div className="divide-y divide-[var(--crs-border)]">
         {SHORTCUTS.map((item) => (
-          <div key={item.keys} className="py-2 flex items-center justify-between gap-4">
-            <span className="text-[12.5px] text-[var(--crs-text-primary)]">{item.action}</span>
-            <kbd className="px-2 py-0.5 rounded-[4px] bg-[var(--crs-elevated)] border border-[var(--crs-border)] text-[11px] font-mono-code text-[var(--crs-text-secondary)] whitespace-nowrap shrink-0">
+          <div key={item.keys} className="py-2.5 flex items-center justify-between gap-4">
+            <span className="text-[13px] text-[var(--crs-text-primary)]">{item.action}</span>
+            <kbd className="px-2 py-0.5 rounded-[3px] bg-[var(--crs-elevated)] border border-[var(--crs-border-strong)] text-[11px] font-mono-code text-[var(--crs-text-primary)] whitespace-nowrap shrink-0">
               {item.keys}
             </kbd>
           </div>

@@ -2,60 +2,91 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ==========================================================================
-   CodeReview Studio — Centralized Semantic Design Tokens
+   CodeReview Studio — GitLab Pajamas Design System Tokens
+   Adapted from GitLab Pajamas semantic neutral, confirm-blue, and DevSecOps
+   status scales for a high-density local-first desktop engineering workspace.
    ========================================================================== */
 
 :root {
-  /* Light theme tokens */
-  --crs-bg: #F5F6F8;
-  --crs-surface: #FFFFFF;
-  --crs-elevated: #ECEEF3;
-  --crs-hover: #E5E8F0;
-  --crs-border: #D8DCE5;
-  --crs-border-strong: #C2C8D6;
+  /* Pajamas Light Theme — Crisp Engineering Neutral Scale */
+  --crs-blue-600: #185fa9;
+  --crs-blue-500: #1f75cb;
+  --crs-blue-700: #1068bf;
+  --crs-bg: #fbfafd;
+  --crs-surface: #ffffff;
+  --crs-nav-bg: #f6f5f9;
+  --crs-elevated: #f6f5f9;
+  --crs-hover: #ececef;
+  --crs-active-row: #e9f3fc;
+  --crs-border: #dcdcde;
+  --crs-border-subtle: #ececef;
+  --crs-border-strong: #858389;
 
-  --crs-accent: #6A5AE0;
-  --crs-accent-hover: #5848CF;
-  --crs-accent-muted: rgba(106, 90, 224, 0.11);
-  --crs-accent-border: rgba(106, 90, 224, 0.32);
+  /* Pajamas Interactive Confirm Blue */
+  --crs-accent: var(--crs-blue-600);
+  --crs-accent-hover: var(--crs-blue-700);
+  --crs-accent-btn: var(--crs-blue-500);
+  --crs-accent-btn-hover: var(--crs-blue-700);
+  --crs-accent-muted: #e9f3fc;
+  --crs-accent-border: #9dc7f1;
 
-  --crs-text-primary: #14161D;
-  --crs-text-secondary: #585E70;
-  --crs-text-muted: #767D91;
+  /* GitLab Brand Accent (reserved strictly for brand mark & high-signal badges) */
+  --crs-brand: #e24329;
+  --crs-on-brand: #ffffff;
+  --crs-brand-warm: #fc6d26;
+  --crs-ai-tint: #694cc0;
+  --crs-ai-bg: #f4f0ff;
 
-  --crs-success: #1D875E;
-  --crs-success-bg: rgba(29, 135, 94, 0.1);
-  --crs-warning: #A66E14;
-  --crs-warning-bg: rgba(166, 110, 20, 0.11);
-  --crs-error: #C64242;
-  --crs-error-bg: rgba(198, 66, 66, 0.1);
-  --crs-info: #2D6FD6;
-  --crs-info-bg: rgba(45, 111, 214, 0.1);
+  /* Typography Neutrals (WCAG AA+ >= 4.5:1) */
+  --crs-text-primary: #28272d;
+  --crs-text-secondary: #535158;
+  --crs-text-muted: #636168;
 
-  /* Code & diff tokens (light) */
-  --crs-code-bg: #FAFBFD;
-  --crs-diff-add-bg: rgba(29, 135, 94, 0.11);
-  --crs-diff-add-gutter: rgba(29, 135, 94, 0.18);
-  --crs-diff-del-bg: rgba(198, 66, 66, 0.1);
-  --crs-diff-del-gutter: rgba(198, 66, 66, 0.17);
-  --crs-diff-hunk-bg: #EFF1F6;
-  --crs-diff-highlight-bg: rgba(106, 90, 224, 0.14);
+  /* Pajamas Semantic Status Tokens */
+  --crs-success: #08743b;
+  --crs-success-bg: #ecf4ee;
+  --crs-success-border: #91d4a8;
+  --crs-warning: #8c5100;
+  --crs-warning-bg: #fdf1dd;
+  --crs-warning-border: #f5d9a8;
+  --crs-error: #c1260d;
+  --crs-error-bg: #fcf1ef;
+  --crs-error-border: #fcb5aa;
+  --crs-info: var(--crs-accent);
+  --crs-info-bg: #e9f3fc;
+  --crs-info-border: #9dc7f1;
 
-  /* Syntax tokens (light) */
-  --syn-keyword: #6D28D9;
-  --syn-string: #0F766E;
-  --syn-type: #0369A1;
-  --syn-function: #4338CA;
-  --syn-number: #B45309;
-  --syn-comment: #767D91;
-  --syn-operator: #4B5563;
+  /* Code & GitLab Diff Tokens (Light) */
+  --crs-code-bg: #ffffff;
+  --crs-diff-add-bg: #ecfdf0;
+  --crs-diff-add-gutter: #d8f5df;
+  --crs-diff-del-bg: #fbe9eb;
+  --crs-diff-del-gutter: #f9d7dc;
+  --crs-diff-hunk-bg: #f6f5f9;
+  --crs-diff-highlight-bg: rgba(31, 117, 203, 0.14);
 
-  /* Spacing & radius */
+  /* Syntax Highlighting (Pajamas Light) */
+  --syn-keyword: #694cc0;
+  --syn-string: var(--crs-success);
+  --syn-type: var(--crs-accent);
+  --syn-function: #5943b6;
+  --syn-number: var(--crs-warning);
+  --syn-comment: #66646b;
+  --syn-operator: #535158;
+
+  /* Geometry & Typography */
+  --crs-radius-sm: 4px;
   --crs-radius: 6px;
-  --crs-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --crs-radius-lg: 8px;
+  --crs-font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --crs-font-sans: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --crs-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Density scale (comfortable default) */
+  /* Pajamas Focus Ring & Shadows */
+  --crs-shadow-sm: 0 1px 2px rgba(40, 39, 45, 0.06);
+  --crs-shadow-popover: 0 4px 16px rgba(40, 39, 45, 0.14);
+
+  /* Density Scale */
   --crs-row-py: 8px;
   --crs-cell-px: 12px;
   --crs-panel-p: 16px;
@@ -63,49 +94,70 @@
 }
 
 .dark {
-  /* Default dark theme tokens (exact user spec) */
-  --crs-bg: #111216;
-  --crs-surface: #18191F;
-  --crs-elevated: #202127;
-  --crs-hover: #262831;
-  --crs-border: #2C2D35;
-  --crs-border-strong: #3C3E4A;
+  /* Pajamas Dark Theme — Calm Neutral Slate Charcoal */
+  --crs-bg: #18171d;
+  --crs-surface: #1f1e24;
+  --crs-nav-bg: #1b1a20;
+  --crs-elevated: #28272d;
+  --crs-hover: #333238;
+  --crs-active-row: rgba(66, 143, 220, 0.14);
+  --crs-border: #3a383f;
+  --crs-border-subtle: #2c2b32;
+  --crs-border-strong: #828087;
 
-  --crs-accent: #8B7CF6;
-  --crs-accent-hover: #9C8FF9;
-  --crs-accent-muted: rgba(139, 124, 246, 0.14);
-  --crs-accent-border: rgba(139, 124, 246, 0.36);
+  /* Pajamas Dark Interactive Blue */
+  --crs-accent: #63a6e9;
+  --crs-accent-hover: #9dc7f1;
+  --crs-accent-btn: var(--crs-blue-500);
+  --crs-accent-btn-hover: var(--crs-blue-700);
+  --crs-accent-muted: rgba(66, 143, 220, 0.16);
+  --crs-accent-border: rgba(99, 166, 233, 0.4);
 
-  --crs-text-primary: #E5E7ED;
-  --crs-text-secondary: #9295A3;
-  --crs-text-muted: #6E7180;
+  /* GitLab Brand Accent */
+  --crs-brand: #fc6d26;
+  --crs-brand-warm: #fca326;
+  --crs-ai-tint: #ac93e6;
+  --crs-ai-bg: rgba(172, 147, 230, 0.14);
 
-  --crs-success: #50B68C;
-  --crs-success-bg: rgba(80, 182, 140, 0.12);
-  --crs-warning: #D9B171;
-  --crs-warning-bg: rgba(217, 177, 113, 0.13);
-  --crs-error: #E77D7D;
-  --crs-error-bg: rgba(231, 125, 125, 0.13);
-  --crs-info: #6EA8FE;
-  --crs-info-bg: rgba(110, 168, 254, 0.12);
+  /* Typography Neutrals (optical compensation for dark surfaces) */
+  --crs-text-primary: #ececef;
+  --crs-text-secondary: #a4a3a8;
+  --crs-text-muted: #a4a3a8;
 
-  /* Code & diff tokens (dark) */
-  --crs-code-bg: #13141A;
-  --crs-diff-add-bg: rgba(80, 182, 140, 0.12);
-  --crs-diff-add-gutter: rgba(80, 182, 140, 0.2);
-  --crs-diff-del-bg: rgba(231, 125, 125, 0.12);
-  --crs-diff-del-gutter: rgba(231, 125, 125, 0.2);
-  --crs-diff-hunk-bg: #1C1E26;
-  --crs-diff-highlight-bg: rgba(139, 124, 246, 0.18);
+  /* Pajamas Dark Semantic Status Tokens */
+  --crs-success: #68c68c;
+  --crs-success-bg: rgba(82, 184, 122, 0.14);
+  --crs-success-border: rgba(82, 184, 122, 0.36);
+  --crs-warning: #e9be74;
+  --crs-warning-bg: rgba(233, 190, 116, 0.14);
+  --crs-warning-border: rgba(233, 190, 116, 0.35);
+  --crs-error: #ff8a78;
+  --crs-error-bg: rgba(236, 89, 65, 0.15);
+  --crs-error-border: rgba(241, 116, 96, 0.38);
+  --crs-info: var(--crs-accent);
+  --crs-info-bg: rgba(99, 166, 233, 0.14);
+  --crs-info-border: rgba(99, 166, 233, 0.36);
 
-  /* Syntax tokens (dark) */
-  --syn-keyword: #B794F6;
-  --syn-string: #7FD1B9;
-  --syn-type: #7CC4FA;
-  --syn-function: #A5B4FC;
-  --syn-number: #E3B372;
-  --syn-comment: #6E7180;
-  --syn-operator: #9295A3;
+  /* Code & GitLab Diff Tokens (Dark) */
+  --crs-code-bg: #151419;
+  --crs-diff-add-bg: rgba(45, 161, 96, 0.14);
+  --crs-diff-add-gutter: rgba(45, 161, 96, 0.24);
+  --crs-diff-del-bg: rgba(221, 43, 14, 0.16);
+  --crs-diff-del-gutter: rgba(221, 43, 14, 0.26);
+  --crs-diff-hunk-bg: #232229;
+  --crs-diff-highlight-bg: rgba(66, 143, 220, 0.2);
+
+  /* Syntax Highlighting (Pajamas Dark) */
+  --syn-keyword: #c4b5fd;
+  --syn-string: #7cd49c;
+  --syn-type: #7cc4fa;
+  --syn-function: #9dc7f1;
+  --syn-number: #f5d9a8;
+  --syn-comment: #a4a3a8;
+  --syn-operator: #a4a3a8;
+
+  --crs-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --crs-shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.48);
 }
 
 [data-density='compact'] {
@@ -129,9 +181,17 @@ body,
   background-color: var(--crs-bg);
   color: var(--crs-text-primary);
   font-family: var(--crs-font-sans);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 13.5px;
+  line-height: 1.48;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--crs-font-display);
+  text-wrap: balance;
 }
 
 .font-mono-code {
@@ -143,7 +203,7 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom subtle desktop scrollbars */
+/* Pajamas-styled refined scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -154,15 +214,19 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--crs-border);
+  background: var(--crs-border-strong);
   border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--crs-border-strong);
+  background: var(--crs-text-muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
-/* Accessible focus ring */
+/* Keyboard focus */
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -170,7 +234,18 @@ select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--crs-accent);
-  outline-offset: -1px;
+  box-shadow: 0 0 0 1px var(--crs-surface);
+  outline-offset: 1px;
+}
+
+@container (max-width: 777px) {
+  .review-panes { scroll-snap-type: x proximity; }
+  .review-panes > :is([role="separator"], [aria-hidden="true"]) { display: none; }
+  .review-files, .review-inspector, .review-diff {
+    flex: 0 0 100%;
+    max-width: 100%;
+    scroll-snap-align: start;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

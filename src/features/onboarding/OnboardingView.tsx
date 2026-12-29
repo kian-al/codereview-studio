@@ -14,9 +14,14 @@ import {
 import { isTauriRuntime, pickNativeFolder } from '../../services/rpcClient';
 import { useApp } from '../../state/AppContext';
 import type { AIProviderId } from '../../types/models';
-import { Button, ProgressBar, SeverityLabel } from '../../components/ui/Primitives';
+import {
+  AlertBanner,
+  Button,
+  ProgressBar,
+  SeverityLabel,
+} from '../../components/ui/Primitives';
 
-const STEPS = ['Welcome', 'AI Provider', 'Repository & Indexing', 'Discovered Rules', 'Ready'];
+const STEPS = ['Welcome', 'AI Provider', 'Repository', 'Rules', 'Ready'];
 
 export const OnboardingView: React.FC = () => {
   const {
@@ -81,10 +86,10 @@ export const OnboardingView: React.FC = () => {
 
   return (
     <div className="h-full overflow-y-auto bg-[var(--crs-bg)] flex items-start justify-center p-6">
-      <div className="w-full max-w-3xl rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] overflow-hidden my-auto">
+      <div className="w-full max-w-[820px] rounded-[8px] bg-[var(--crs-surface)] border border-[var(--crs-border)] shadow-[var(--crs-shadow-sm)] overflow-hidden my-auto">
         {/* Stepper Header */}
-        <div className="px-6 py-3.5 border-b border-[var(--crs-border)] bg-[var(--crs-elevated)] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 overflow-x-auto">
+        <div className="px-6 py-3.5 border-b border-[var(--crs-border)] bg-[var(--crs-nav-bg)] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-1.5 overflow-x-auto">
             {STEPS.map((label, idx) => {
               const completed = idx < step;
               const current = idx === step;
@@ -95,8 +100,8 @@ export const OnboardingView: React.FC = () => {
                       completed
                         ? 'bg-[var(--crs-success)] text-white'
                         : current
-                        ? 'bg-[var(--crs-accent)] text-white font-semibold'
-                        : 'bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[var(--crs-text-muted)]'
+                        ? 'bg-[var(--crs-accent-btn)] text-white font-semibold'
+                        : 'bg-[var(--crs-surface)] border border-[var(--crs-border-strong)] text-[var(--crs-text-muted)]'
                     }`}
                   >
                     {completed ? <Check className="w-3 h-3" /> : idx + 1}
@@ -104,7 +109,7 @@ export const OnboardingView: React.FC = () => {
                   <span
                     className={`text-[12px] ${
                       current
-                        ? 'text-[var(--crs-text-primary)] font-medium'
+                        ? 'text-[var(--crs-text-primary)] font-semibold'
                         : 'text-[var(--crs-text-muted)]'
                     }`}
                   >
@@ -123,7 +128,7 @@ export const OnboardingView: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveScreen('overview')}
-            className="text-[11.5px] text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] whitespace-nowrap cursor-pointer"
+            className="text-[12px] text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
             Skip to workspace
           </button>
@@ -134,7 +139,7 @@ export const OnboardingView: React.FC = () => {
           {step === 0 && (
             <div className="space-y-5">
               <div>
-                <h1 className="text-[20px] font-semibold tracking-tight text-[var(--crs-text-primary)]">
+                <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[var(--crs-text-primary)]">
                   Welcome to CodeReview Studio
                 </h1>
                 <p className="text-[13px] text-[var(--crs-text-secondary)] mt-1.5 leading-relaxed max-w-2xl">
@@ -143,30 +148,30 @@ export const OnboardingView: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)]">
+                <div className="p-4 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)]">
                   <Cpu className="w-4 h-4 text-[var(--crs-accent)] mb-2" />
                   <h2 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
                     Multi-Provider Gateway
                   </h2>
-                  <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1">
+                  <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1 leading-relaxed">
                     Connect Gemini, OpenAI, Anthropic, local Ollama, or custom OpenAI-compatible endpoints.
                   </p>
                 </div>
-                <div className="p-3.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)]">
+                <div className="p-4 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)]">
                   <FolderGit2 className="w-4 h-4 text-[var(--crs-accent)] mb-2" />
                   <h2 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
                     Persistent SQLite Memory
                   </h2>
-                  <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1">
+                  <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1 leading-relaxed">
                     SHA-256 incremental indexing stores symbol graphs, dependencies, rules, and review history on disk.
                   </p>
                 </div>
-                <div className="p-3.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)]">
+                <div className="p-4 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)]">
                   <ShieldCheck className="w-4 h-4 text-[var(--crs-accent)] mb-2" />
                   <h2 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
                     Encrypted Local Vault
                   </h2>
-                  <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1">
+                  <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1 leading-relaxed">
                     Provider keys are AES-256-GCM encrypted in local SQLite (or OS keyring under Tauri) and never returned to the browser.
                   </p>
                 </div>
@@ -195,14 +200,16 @@ export const OnboardingView: React.FC = () => {
                       setConnectionTested(p.connectionStatus === 'connected');
                       setConnectionError('');
                     }}
-                    className={`p-2.5 rounded-[6px] border text-left cursor-pointer ${
+                    className={`p-2.5 rounded-[4px] border text-left cursor-pointer transition-colors ${
                       providerId === p.id
-                        ? 'bg-[var(--crs-accent-muted)] border-[var(--crs-accent-border)]'
+                        ? 'bg-[var(--crs-active-row)] border-[var(--crs-accent-border)]'
                         : 'bg-[var(--crs-bg)] border-[var(--crs-border)] hover:bg-[var(--crs-hover)]'
                     }`}
                   >
-                    <div className="text-[12px] font-medium text-[var(--crs-text-primary)] truncate">
-                      {p.name.replace(' Endpoint', '')}
+                    <div className="text-[12px] font-semibold text-[var(--crs-text-primary)] truncate">
+                      {p.id === 'openai-compatible'
+                        ? 'Custom API'
+                        : p.name.replace(' Endpoint', '')}
                     </div>
                   </button>
                 ))}
@@ -212,7 +219,7 @@ export const OnboardingView: React.FC = () => {
                 <div>
                   <label
                     htmlFor="onboard-model"
-                    className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                    className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                   >
                     Model
                   </label>
@@ -222,7 +229,7 @@ export const OnboardingView: React.FC = () => {
                     onChange={(e) =>
                       updateProvider(selectedProvider.id, { selectedModel: e.target.value })
                     }
-                    className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] font-mono-code text-[var(--crs-text-primary)]"
+                    className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12px] font-mono-code text-[var(--crs-text-primary)]"
                   >
                     {selectedProvider.models.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -233,10 +240,10 @@ export const OnboardingView: React.FC = () => {
                 </div>
 
                 <div>
-                  <div className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1">
+                  <div className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1">
                     Credential Status
                   </div>
-                  <div className="h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex items-center text-[12px] text-[var(--crs-text-secondary)]">
+                  <div className="h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex items-center text-[12px] text-[var(--crs-text-secondary)] truncate">
                     {selectedProvider.id === 'gemini'
                       ? backendRuntime.geminiEnvConfigured
                         ? 'Server GEMINI_API_KEY configured'
@@ -250,15 +257,15 @@ export const OnboardingView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-3 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-3">
+              <div className="p-3 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-3">
                 <div className="text-[12px]">
                   {connectionError ? (
-                    <span className="inline-flex items-center gap-1.5 text-[var(--crs-error)]">
+                    <span className="inline-flex items-center gap-1.5 text-[var(--crs-error)] font-medium">
                       <AlertCircle className="w-3.5 h-3.5" />
                       {connectionError}
                     </span>
                   ) : connectionTested || selectedProvider.connectionStatus === 'connected' ? (
-                    <span className="inline-flex items-center gap-1.5 text-[var(--crs-success)]">
+                    <span className="inline-flex items-center gap-1.5 text-[var(--crs-success)] font-medium">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Validation succeeded for {selectedProvider.selectedModel}
                     </span>
@@ -296,16 +303,12 @@ export const OnboardingView: React.FC = () => {
                 </p>
               </div>
 
-              {repoError && (
-                <div className="p-2.5 rounded-[6px] bg-[var(--crs-error-bg)] text-[12px] text-[var(--crs-error)]">
-                  {repoError}
-                </div>
-              )}
+              {repoError && <AlertBanner tone="error">{repoError}</AlertBanner>}
 
               <div>
                 <label
                   htmlFor="onboard-repo-path"
-                  className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                  className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                 >
                   Local Git Directory Path
                 </label>
@@ -319,7 +322,7 @@ export const OnboardingView: React.FC = () => {
                       setRepoError('');
                     }}
                     placeholder="/path/to/local-git-repo"
-                    className="flex-1 h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] font-mono-code text-[var(--crs-text-primary)]"
+                    className="flex-1 h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12px] font-mono-code text-[var(--crs-text-primary)]"
                   />
                   {isTauriRuntime() && (
                     <Button
@@ -339,12 +342,14 @@ export const OnboardingView: React.FC = () => {
               </div>
 
               {importing && (
-                <div className="p-3.5 rounded-[6px] bg-[var(--crs-accent-muted)] border border-[var(--crs-accent-border)] space-y-2">
-                  <div className="text-[12px] font-medium text-[var(--crs-text-primary)]">
-                    Discovering repository rules and indexing files into SQLite…
+                <AlertBanner
+                  tone="info"
+                  title="Discovering repository rules and indexing files into SQLite…"
+                >
+                  <div className="mt-2">
+                    <ProgressBar label="Setup progress" value={65} />
                   </div>
-                  <ProgressBar value={65} />
-                </div>
+                </AlertBanner>
               )}
 
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
@@ -388,7 +393,7 @@ export const OnboardingView: React.FC = () => {
                   importedRules.map((rule) => (
                     <div key={rule.id} className="p-3.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-medium text-[var(--crs-text-primary)]">
+                        <span className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
                           {rule.name}
                         </span>
                         <SeverityLabel severity={rule.severity} compact />
@@ -410,12 +415,12 @@ export const OnboardingView: React.FC = () => {
             <div className="space-y-4">
               <div className="flex items-center gap-2 text-[var(--crs-success)]">
                 <CheckCircle2 className="w-5 h-5" />
-                <span className="text-[13px] font-medium">Workspace ready</span>
+                <span className="text-[13px] font-semibold">Workspace ready</span>
               </div>
               <h2 className="text-[18px] font-semibold text-[var(--crs-text-primary)]">
                 CodeReview Studio is initialized
               </h2>
-              <p className="text-[12.5px] text-[var(--crs-text-secondary)] max-w-xl">
+              <p className="text-[12.5px] text-[var(--crs-text-secondary)] max-w-xl leading-relaxed">
                 Your repository index, discovered rules, and Git diffs are persisted in SQLite and ready for review.
               </p>
 

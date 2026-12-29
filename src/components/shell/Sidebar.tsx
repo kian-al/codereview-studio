@@ -50,14 +50,14 @@ export const Sidebar: React.FC = () => {
     ? rules.filter((r) => r.projectId === activeProject.id && r.enabled).length
     : 0;
 
-  const primaryItems: NavItem[] = [
+  const reviewItems: NavItem[] = [
     { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
     { id: 'inbox', label: 'Review Inbox', Icon: GitPullRequest, count: pendingPrCount },
     { id: 'workspace', label: 'Review Workspace', Icon: Code2, count: openFindings.total },
   ];
 
-  const workspaceItems: NavItem[] = [
-    { id: 'projects', label: 'Projects', Icon: FolderGit2, count: projects.length },
+  const contextItems: NavItem[] = [
+    { id: 'projects', label: 'Repositories', Icon: FolderGit2, count: projects.length },
     {
       id: 'intelligence',
       label: 'Project Intelligence',
@@ -74,6 +74,8 @@ export const Sidebar: React.FC = () => {
     },
   ];
 
+  const projectInitial = activeProject ? activeProject.name.slice(0, 1).toUpperCase() : 'C';
+
   const renderNavButton = (item: NavItem) => {
     const active = activeScreen === item.id;
     const Icon = item.Icon;
@@ -84,25 +86,27 @@ export const Sidebar: React.FC = () => {
         onClick={() => setActiveScreen(item.id)}
         aria-current={active ? 'page' : undefined}
         title={item.label}
-        className={`w-full h-8 px-2 flex items-center justify-between gap-2 rounded-[6px] text-[12.5px] transition-colors duration-150 cursor-pointer ${
+        className={`w-full h-8 px-2.5 flex items-center justify-between gap-2 rounded-[4px] text-[13px] transition-colors duration-150 cursor-pointer ${
           active
-            ? 'bg-[var(--crs-accent-muted)] text-[var(--crs-text-primary)] font-medium'
+            ? 'bg-[var(--crs-active-row)] text-[var(--crs-text-primary)] font-semibold'
             : 'text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] hover:bg-[var(--crs-hover)]'
         }`}
       >
-        <span className="inline-flex items-center gap-2 min-w-0">
+        <span className="inline-flex items-center gap-2.5 min-w-0">
           <Icon
             className={`w-4 h-4 shrink-0 ${
-              active ? 'text-[var(--crs-accent)]' : 'text-[var(--crs-text-secondary)]'
+              active ? 'text-[var(--crs-accent)]' : 'text-[var(--crs-text-muted)]'
             }`}
           />
-          {!collapsed && <span className="hidden md:inline truncate">{item.label}</span>}
+          <span className={collapsed ? 'sr-only' : 'sr-only md:not-sr-only md:truncate'}>{item.label}</span>
         </span>
         {!collapsed && item.count !== undefined && item.count > 0 && (
           <span
-            className={`hidden md:inline text-[11px] font-mono-code tabular-nums shrink-0 ${
+            className={`hidden md:inline text-[11.5px] font-mono-code tabular-nums shrink-0 ${
               item.emphasis === 'error'
-                ? 'text-[var(--crs-error)] font-medium'
+                ? 'text-[var(--crs-error)] font-semibold'
+                : active
+                ? 'text-[var(--crs-accent)] font-medium'
                 : 'text-[var(--crs-text-muted)]'
             }`}
           >
@@ -117,30 +121,62 @@ export const Sidebar: React.FC = () => {
     <aside
       aria-label="Primary navigation"
       className={`${
-        collapsed ? 'w-12' : 'w-12 md:w-56'
-      } shrink-0 bg-[var(--crs-surface)] border-r border-[var(--crs-border)] flex flex-col justify-between py-2.5 px-2 select-none transition-[width] duration-150`}
+        collapsed ? 'w-[52px]' : 'w-[52px] md:w-[244px]'
+      } shrink-0 bg-[var(--crs-nav-bg)] border-r border-[var(--crs-border)] flex flex-col justify-between py-2.5 px-2 select-none transition-[width] duration-150`}
     >
-      <nav className="flex flex-col gap-4 overflow-y-auto">
-        <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-3 min-h-0 overflow-y-auto">
+        {/* Pajamas Super Sidebar Context Header */}
+        <button
+          type="button"
+          onClick={() => setActiveScreen('projects')}
+          title={activeProject ? `${activeProject.fullName} (${activeProject.targetBranch})` : 'Connect repository'}
+          className="w-full p-1.5 rounded-[4px] flex items-center gap-2.5 text-left hover:bg-[var(--crs-hover)] transition-colors cursor-pointer"
+        >
+          <span
+            aria-hidden="true"
+            className="w-7 h-7 rounded-[4px] bg-[var(--crs-surface)] border border-[var(--crs-border-strong)] text-[var(--crs-text-primary)] font-display font-bold text-[12.5px] inline-flex items-center justify-center shrink-0"
+          >
+            {projectInitial}
+          </span>
+          <span className={collapsed ? 'sr-only' : 'sr-only md:hidden'}>
+            {activeProject ? activeProject.name : 'Connect repository'}
+          </span>
           {!collapsed && (
-            <div className="hidden md:block px-2 pb-1 text-[11px] font-medium text-[var(--crs-text-muted)]">
-              Reviews
+            <div className="hidden md:block min-w-0 flex-1">
+              <div className="text-[12.5px] font-semibold text-[var(--crs-text-primary)] truncate leading-tight">
+                {activeProject ? activeProject.name : 'Workspace'}
+              </div>
+              <div className="text-[11px] font-mono-code text-[var(--crs-text-muted)] truncate mt-0.5">
+                {activeProject ? activeProject.targetBranch : 'No repo connected'}
+              </div>
             </div>
           )}
-          {primaryItems.map(renderNavButton)}
-        </div>
+        </button>
 
-        <div className="flex flex-col gap-0.5">
-          {!collapsed && (
-            <div className="hidden md:block px-2 pb-1 text-[11px] font-medium text-[var(--crs-text-muted)]">
-              Repository Context
-            </div>
-          )}
-          {workspaceItems.map(renderNavButton)}
-        </div>
-      </nav>
+        <div className="border-t border-[var(--crs-border)]" />
 
-      <div className="pt-2 border-t border-[var(--crs-border)] flex flex-col gap-0.5">
+        <nav className="flex flex-col gap-4">
+          <div className="flex flex-col gap-0.5">
+            {!collapsed && (
+              <div className="hidden md:block px-2.5 pb-1 text-[11px] font-semibold text-[var(--crs-text-muted)]">
+                Code Review
+              </div>
+            )}
+            {reviewItems.map(renderNavButton)}
+          </div>
+
+          <div className="flex flex-col gap-0.5">
+            {!collapsed && (
+              <div className="hidden md:block px-2.5 pb-1 text-[11px] font-semibold text-[var(--crs-text-muted)]">
+                Repository Context
+              </div>
+            )}
+            {contextItems.map(renderNavButton)}
+          </div>
+        </nav>
+      </div>
+
+      <div className="pt-2.5 border-t border-[var(--crs-border)] flex flex-col gap-0.5">
         {renderNavButton({ id: 'settings', label: 'Providers & Settings', Icon: Settings })}
       </div>
     </aside>

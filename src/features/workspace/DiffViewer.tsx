@@ -116,13 +116,14 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     if (!activeFile || highlightedLine == null) return;
     const el = document.getElementById(`diff-line-${activeFile.id}-${highlightedLine}`);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' });
     }
   }, [activeFile, highlightedLine]);
 
   if (!activeFile) {
     return (
-      <div className="h-full flex items-center justify-center bg-[var(--crs-code-bg)] text-[12.5px] text-[var(--crs-text-secondary)]">
+      <div className="h-full flex items-center justify-center bg-[var(--crs-code-bg)] text-[13px] text-[var(--crs-text-secondary)]">
         Select a changed file to inspect its diff.
       </div>
     );
@@ -148,7 +149,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
     if (lineFindings.length === 0 && lineComments.length === 0 && !isCommenting) return null;
 
     return (
-      <div className="sticky left-0 w-full max-w-[780px] font-[family-name:var(--crs-font-sans)] bg-[var(--crs-surface)] border-y border-[var(--crs-border)] px-4 py-2.5 flex flex-col gap-2">
+      <div className="sticky left-0 w-full max-w-[820px] font-[family-name:var(--crs-font-sans)] bg-[var(--crs-nav-bg)] border-y border-[var(--crs-border)] px-4 py-3 flex flex-col gap-2.5">
         {lineFindings.map((finding) => {
           const isSelected = finding.id === selectedFindingId;
           return (
@@ -156,26 +157,26 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
               key={finding.id}
               type="button"
               onClick={() => onSelectFinding(finding)}
-              className={`w-full text-left p-2.5 rounded-[6px] border transition-colors cursor-pointer ${
+              className={`w-full text-left p-3 rounded-[4px] border transition-colors cursor-pointer ${
                 isSelected
-                  ? 'bg-[var(--crs-accent-muted)] border-[var(--crs-accent-border)]'
-                  : 'bg-[var(--crs-elevated)] border-[var(--crs-border)] hover:border-[var(--crs-border-strong)]'
+                  ? 'bg-[var(--crs-active-row)] border-[var(--crs-accent-border)]'
+                  : 'bg-[var(--crs-surface)] border-[var(--crs-border)] hover:border-[var(--crs-border-strong)]'
               }`}
             >
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-2 min-w-0 max-w-full">
                   <SeverityLabel severity={finding.severity} compact />
-                  <span className="text-[12px] font-medium text-[var(--crs-text-primary)] truncate">
+                  <span className="text-[12.5px] font-semibold text-[var(--crs-text-primary)] truncate">
                     {finding.title}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0 text-[11px] text-[var(--crs-text-muted)]">
-                  <span>{finding.confidence}% confidence</span>
+                <div className="flex items-center gap-2 shrink-0 text-[11.5px] text-[var(--crs-text-muted)]">
+                  <span className="tabular-nums">{finding.confidence}% confidence</span>
                   <span aria-hidden="true">·</span>
                   <FindingStatusText status={finding.status} />
                 </div>
               </div>
-              <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1 line-clamp-2">
+              <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-1 line-clamp-2 leading-relaxed">
                 {finding.explanation}
               </p>
             </button>
@@ -185,24 +186,26 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
         {lineComments.map((comment) => (
           <div
             key={comment.id}
-            className="p-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)]"
+            className="p-3 rounded-[4px] bg-[var(--crs-surface)] border border-[var(--crs-border)]"
           >
-            <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--crs-text-muted)]">
-              <span className="font-medium text-[var(--crs-text-primary)]">
+            <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--crs-text-muted)]">
+              <span className="font-semibold text-[var(--crs-text-primary)]">
                 {comment.author}
                 {comment.role === 'ai' ? ' · AI Review Note' : ''}
               </span>
               <span>{comment.createdAt}</span>
             </div>
-            <p className="text-[12px] text-[var(--crs-text-secondary)] mt-1">{comment.body}</p>
+            <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-1 leading-relaxed">
+              {comment.body}
+            </p>
           </div>
         ))}
 
         {isCommenting && (
-          <div className="p-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)]">
+          <div className="p-3 rounded-[4px] bg-[var(--crs-surface)] border border-[var(--crs-border-strong)]">
             <label
               htmlFor={`comment-input-${lineNo}`}
-              className="block text-[11px] text-[var(--crs-text-secondary)] mb-1.5"
+              className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1.5"
             >
               Add inline review comment on line {lineNo}
             </label>
@@ -211,8 +214,8 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
               rows={2}
               value={commentDraft}
               onChange={(e) => setCommentDraft(e.target.value)}
-              placeholder="Leave a review note or reply…"
-              className="w-full p-2 rounded-[5px] bg-[var(--crs-surface)] border border-[var(--crs-border)] text-[12px] text-[var(--crs-text-primary)] placeholder:text-[var(--crs-text-muted)] resize-none"
+              placeholder="Write a comment or reply…"
+              className="w-full p-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] text-[var(--crs-text-primary)] placeholder:text-[var(--crs-text-muted)] resize-none"
             />
             <div className="mt-2 flex items-center justify-end gap-2">
               <Button variant="ghost" size="xs" onClick={() => setCommentingLine(null)}>
@@ -225,7 +228,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                 disabled={!commentDraft.trim()}
               >
                 <Send className="w-3 h-3" />
-                Post comment
+                Comment
               </Button>
             </div>
           </div>
@@ -236,16 +239,16 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
 
   return (
     <div className="h-full flex flex-col bg-[var(--crs-code-bg)] min-w-0">
-      {/* Diff Header Toolbar */}
-      <div className="h-9 px-3 border-b border-[var(--crs-border)] bg-[var(--crs-surface)] flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[12px] font-mono-code font-medium text-[var(--crs-text-primary)] truncate">
+      {/* Pajamas File Diff Header Toolbar */}
+      <div className="min-h-10 px-3.5 py-1 border-b border-[var(--crs-border)] bg-[var(--crs-nav-bg)] flex items-center justify-between flex-wrap gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 max-w-full">
+          <span className="text-[12.5px] font-mono-code font-medium text-[var(--crs-text-primary)] truncate">
             {activeFile.path}
           </span>
-          <span className="text-[11px] font-mono-code tabular-nums text-[var(--crs-success)] shrink-0">
+          <span className="text-[11.5px] font-mono-code tabular-nums text-[var(--crs-success)] shrink-0">
             +{activeFile.additions}
           </span>
-          <span className="text-[11px] font-mono-code tabular-nums text-[var(--crs-error)] shrink-0">
+          <span className="text-[11.5px] font-mono-code tabular-nums text-[var(--crs-error)] shrink-0">
             -{activeFile.deletions}
           </span>
           {fileFindings.length > 0 && (
@@ -253,16 +256,16 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
               <span className="text-[var(--crs-border-strong)]" aria-hidden="true">
                 ·
               </span>
-              <span className="text-[11px] text-[var(--crs-text-secondary)] whitespace-nowrap shrink-0">
+              <span className="text-[11.5px] text-[var(--crs-text-secondary)] whitespace-nowrap shrink-0">
                 {fileFindings.length} finding{fileFindings.length === 1 ? '' : 's'}
               </span>
             </>
           )}
         </div>
 
-        {/* Unified / Split segmented control */}
+        {/* Pajamas Segmented Control: Inline (Unified) vs Side-by-side (Split) */}
         <div
-          className="inline-flex items-center p-0.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] shrink-0"
+          className="inline-flex items-center rounded-[4px] bg-[var(--crs-surface)] border border-[var(--crs-border-strong)] overflow-hidden shrink-0"
           role="group"
           aria-label="Diff view mode"
         >
@@ -270,36 +273,36 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
             type="button"
             onClick={() => onDiffModeChange('unified')}
             aria-pressed={diffMode === 'unified'}
-            className={`h-6 px-2 inline-flex items-center gap-1 rounded-[4px] text-[11px] cursor-pointer whitespace-nowrap ${
+            className={`h-7 px-2.5 inline-flex items-center gap-1.5 text-[11.5px] cursor-pointer whitespace-nowrap transition-colors ${
               diffMode === 'unified'
-                ? 'bg-[var(--crs-elevated)] text-[var(--crs-text-primary)] font-medium'
-                : 'text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)]'
+                ? 'bg-[var(--crs-active-row)] text-[var(--crs-accent)] font-semibold'
+                : 'text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] hover:bg-[var(--crs-hover)]'
             }`}
           >
-            <Rows3 className="w-3 h-3" />
-            <span>Unified</span>
+            <Rows3 className="w-3.5 h-3.5" />
+            <span>Inline</span>
           </button>
           <button
             type="button"
             onClick={() => onDiffModeChange('split')}
             aria-pressed={diffMode === 'split'}
-            className={`h-6 px-2 inline-flex items-center gap-1 rounded-[4px] text-[11px] cursor-pointer whitespace-nowrap ${
+            className={`h-7 px-2.5 inline-flex items-center gap-1.5 text-[11.5px] border-l border-[var(--crs-border)] cursor-pointer whitespace-nowrap transition-colors ${
               diffMode === 'split'
-                ? 'bg-[var(--crs-elevated)] text-[var(--crs-text-primary)] font-medium'
-                : 'text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)]'
+                ? 'bg-[var(--crs-active-row)] text-[var(--crs-accent)] font-semibold'
+                : 'text-[var(--crs-text-secondary)] hover:text-[var(--crs-text-primary)] hover:bg-[var(--crs-hover)]'
             }`}
           >
-            <Columns2 className="w-3 h-3" />
-            <span>Split</span>
+            <Columns2 className="w-3.5 h-3.5" />
+            <span>Side-by-side</span>
           </button>
         </div>
       </div>
 
       {/* Scrollable Code Area */}
-      <div className="flex-1 overflow-auto font-mono-code text-[12px] leading-[1.6]">
+      <div className="flex-1 overflow-auto font-mono-code text-[12px] leading-[1.65]">
         {activeFile.hunks.map((hunk) => (
           <div key={hunk.id}>
-            <div className="px-3 py-1 bg-[var(--crs-diff-hunk-bg)] border-y border-[var(--crs-border)] text-[11px] text-[var(--crs-text-muted)] select-none">
+            <div className="px-3.5 py-1.5 bg-[var(--crs-diff-hunk-bg)] border-y border-[var(--crs-border)] text-[11.5px] text-[var(--crs-text-muted)] select-none">
               {hunk.header}
             </div>
 
@@ -338,18 +341,17 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                         className={`group flex items-stretch min-w-max ${rowBg}`}
                       >
                         <span
-                          className={`w-10 px-1.5 text-right text-[11px] tabular-nums text-[var(--crs-text-muted)] select-none shrink-0 border-r border-[var(--crs-border)]/50 ${gutterBg}`}
+                          className={`w-11 px-2 text-right text-[11px] tabular-nums text-[var(--crs-text-primary)] select-none shrink-0 border-r border-[var(--crs-border-subtle)] ${gutterBg}`}
                         >
                           {line.oldLineNumber ?? ''}
                         </span>
                         <span
-                          className={`w-10 px-1.5 text-right text-[11px] tabular-nums text-[var(--crs-text-muted)] select-none shrink-0 border-r border-[var(--crs-border)]/50 ${gutterBg}`}
+                          className={`w-11 px-2 text-right text-[11px] tabular-nums text-[var(--crs-text-primary)] select-none shrink-0 border-r border-[var(--crs-border)] ${gutterBg}`}
                         >
                           {line.newLineNumber ?? ''}
                         </span>
 
-                        {/* Finding marker / add comment gutter */}
-                        <span className="w-7 flex items-center justify-center shrink-0 select-none">
+                        <span className="w-[24px] flex items-center justify-center shrink-0 select-none">
                           {hasFinding ? (
                             <AlertCircle
                               className="w-3.5 h-3.5 text-[var(--crs-error)]"
@@ -360,7 +362,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                               type="button"
                               onClick={() => setCommentingLine(line.newLineNumber)}
                               aria-label={`Add comment on line ${line.newLineNumber}`}
-                              className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--crs-text-muted)] hover:text-[var(--crs-accent)] cursor-pointer"
+                              className="inline-flex h-[24px] w-[24px] items-center justify-center opacity-100 sm:opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--crs-text-muted)] hover:text-[var(--crs-accent)] cursor-pointer"
                             >
                               <MessageSquarePlus className="w-3.5 h-3.5" />
                             </button>
@@ -393,21 +395,20 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                     <React.Fragment key={`${hunk.id}-split-${rIdx}`}>
                       <div
                         id={rightNo != null ? `diff-line-${activeFile.id}-${rightNo}` : undefined}
-                        className="grid grid-cols-2 border-b border-[var(--crs-border)]/25 min-w-[780px]"
+                        className="grid grid-cols-2 border-b border-[var(--crs-border-subtle)] min-w-[780px]"
                       >
-                        {/* Left (Old) */}
                         <div
                           className={`flex items-stretch border-r border-[var(--crs-border)] overflow-x-hidden ${
                             row.left?.type === 'del' ? 'bg-[var(--crs-diff-del-bg)]' : ''
                           }`}
                         >
-                          <span className="w-10 px-1.5 text-right text-[11px] tabular-nums text-[var(--crs-text-muted)] select-none shrink-0 border-r border-[var(--crs-border)]/40">
+                          <span className="w-11 px-2 text-right text-[11px] tabular-nums text-[var(--crs-text-primary)] select-none shrink-0 border-r border-[var(--crs-border-subtle)]">
                             {row.left?.oldLineNumber ?? ''}
                           </span>
                           <span className="w-4 text-center select-none shrink-0 text-[var(--crs-text-muted)]">
                             {row.left?.type === 'del' ? '-' : ' '}
                           </span>
-                          <div className="pr-2 overflow-hidden text-ellipsis">
+                          <div className="pr-2 min-w-0 [&>span]:whitespace-pre-wrap [overflow-wrap:anywhere]">
                             {row.left ? (
                               <SyntaxLine content={row.left.content} language={activeFile.language} />
                             ) : (
@@ -416,7 +417,6 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                           </div>
                         </div>
 
-                        {/* Right (New) */}
                         <div
                           className={`group flex items-stretch overflow-x-hidden ${
                             isHighlighted
@@ -426,18 +426,18 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                               : ''
                           }`}
                         >
-                          <span className="w-10 px-1.5 text-right text-[11px] tabular-nums text-[var(--crs-text-muted)] select-none shrink-0 border-r border-[var(--crs-border)]/40">
+                          <span className="w-11 px-2 text-right text-[11px] tabular-nums text-[var(--crs-text-primary)] select-none shrink-0 border-r border-[var(--crs-border-subtle)]">
                             {row.right?.newLineNumber ?? ''}
                           </span>
-                          <span className="w-6 flex items-center justify-center shrink-0">
+                          <span className="w-[24px] flex items-center justify-center shrink-0">
                             {hasFinding ? (
-                              <AlertCircle className="w-3.5 h-3.5 text-[var(--crs-error)]" />
+                              <AlertCircle className="w-3.5 h-3.5 text-[var(--crs-error)]" aria-label={`Finding on line ${rightNo}`} />
                             ) : rightNo != null ? (
                               <button
                                 type="button"
                                 onClick={() => setCommentingLine(rightNo)}
                                 aria-label={`Add comment on line ${rightNo}`}
-                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--crs-text-muted)] hover:text-[var(--crs-accent)] cursor-pointer"
+                                className="inline-flex h-[24px] w-[24px] items-center justify-center opacity-100 sm:opacity-0 group-hover:opacity-100 focus:opacity-100 text-[var(--crs-text-muted)] hover:text-[var(--crs-accent)] cursor-pointer"
                               >
                                 <MessageSquarePlus className="w-3.5 h-3.5" />
                               </button>
@@ -446,7 +446,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
                           <span className="w-4 text-center select-none shrink-0 text-[var(--crs-text-muted)]">
                             {row.right?.type === 'add' ? '+' : ' '}
                           </span>
-                          <div className="pr-2 overflow-hidden text-ellipsis">
+                          <div className="pr-2 min-w-0 [&>span]:whitespace-pre-wrap [overflow-wrap:anywhere]">
                             {row.right ? (
                               <SyntaxLine content={row.right.content} language={activeFile.language} />
                             ) : (
@@ -467,7 +467,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
       </div>
 
       {/* File Navigation Footer */}
-      <div className="h-9 px-3 border-t border-[var(--crs-border)] bg-[var(--crs-surface)] flex items-center justify-between text-[12px] shrink-0">
+      <div className="h-9 px-1 border-t border-[var(--crs-border)] bg-[var(--crs-nav-bg)] flex items-center justify-between text-[12px] shrink-0">
         <Button
           variant="ghost"
           size="xs"
@@ -475,12 +475,12 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
           onClick={() => prevFile && onSelectFile(prevFile.path)}
         >
           <ChevronLeft className="w-3.5 h-3.5" />
-          <span className="truncate max-w-[180px]">
+          <span className="truncate max-w-[min(180px,23cqw)]">
             {prevFile ? prevFile.path.split('/').pop() : 'Start of changes'}
           </span>
         </Button>
 
-        <span className="text-[11px] font-mono-code tabular-nums text-[var(--crs-text-muted)]">
+        <span className="text-[11.5px] font-mono-code tabular-nums text-[var(--crs-text-muted)] whitespace-nowrap">
           File {currentIndex + 1} of {files.length}
         </span>
 
@@ -490,7 +490,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
           disabled={!nextFile}
           onClick={() => nextFile && onSelectFile(nextFile.path)}
         >
-          <span className="truncate max-w-[180px]">
+          <span className="truncate max-w-[min(180px,23cqw)]">
             {nextFile ? nextFile.path.split('/').pop() : 'End of changes'}
           </span>
           <ChevronRight className="w-3.5 h-3.5" />

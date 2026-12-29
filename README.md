@@ -10,14 +10,16 @@ The [findings register](docs/audit/FINDINGS-REGISTER.md) and [Gate 0 review](doc
 
 ## Development
 
-Use Git, Node.js 24 and npm 11. The lockfile uses legacy peer resolution because Vite 8.4.6 expects a newer optional esbuild peer than the manifest declares.
+Use Git, Node.js 24 and npm 11. The lockfile resolves the shared Vite and tsx esbuild dependency. Use a fresh checkout on a drive approved for Node native executables.
 
 ```sh
-npm ci --legacy-peer-deps --ignore-scripts
+npm ci --ignore-scripts
 npm run lint
 npm run build
 npm test
 ```
+
+For browser regression tests, set `CHROME_PATH` to an installed Chrome or Chromium executable and run `npm run test:browser` after the build. The suite uses a loopback preview, demo fixtures and a synthetic RPC error.
 
 `npm run dev` starts the browser prototype. Run it only on an isolated network because the server binds to all interfaces.
 

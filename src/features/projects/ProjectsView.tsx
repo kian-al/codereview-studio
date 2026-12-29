@@ -12,10 +12,12 @@ import { isTauriRuntime, pickNativeFolder } from '../../services/rpcClient';
 import { useApp } from '../../state/AppContext';
 import type { GitHost } from '../../types/models';
 import {
+  AlertBanner,
   Button,
   EmptyState,
   GitHostBadge,
   Modal,
+  PageHeader,
   ProgressBar,
 } from '../../components/ui/Primitives';
 
@@ -144,33 +146,33 @@ export const ProjectsView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col bg-[var(--crs-bg)] overflow-hidden">
-      {/* Header */}
-      <div className="px-6 py-4 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] flex flex-wrap items-center justify-between gap-4 shrink-0">
-        <div>
-          <h1 className="text-[16px] font-semibold tracking-tight text-[var(--crs-text-primary)]">
-            Projects
-          </h1>
-          <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-0.5">
-            Manage connected GitHub, GitLab, and local Git repositories, target branches, and SQLite index state.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {workspaceMode === 'live' && (
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={!!indexingSimulation}
-              onClick={() => void handleCreateFixture()}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${indexingSimulation ? 'animate-spin' : ''}`} />
-              <span>Create Local Fixture Repo</span>
-            </Button>
-          )}
-          <Button variant="primary" size="sm" onClick={() => setAddModalOpen(true)}>
-            <FolderPlus className="w-3.5 h-3.5" />
-            <span>{workspaceMode === 'live' ? 'Import Local Repo' : 'Add Project'}</span>
-          </Button>
-        </div>
+      {/* Pajamas Page Header */}
+      <div className="px-6 py-4 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] shrink-0">
+        <PageHeader
+          breadcrumbs={['Workspace', 'Projects']}
+          title="Projects"
+          subtitle="Manage connected GitHub, GitLab, and local Git repositories, target branches, and SQLite index state."
+          bordered={false}
+          actions={
+            <>
+              {workspaceMode === 'live' && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!!indexingSimulation}
+                  onClick={() => void handleCreateFixture()}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${indexingSimulation ? 'animate-spin' : ''}`} />
+                  <span>Create Local Fixture Repo</span>
+                </Button>
+              )}
+              <Button variant="primary" size="sm" onClick={() => setAddModalOpen(true)}>
+                <FolderPlus className="w-3.5 h-3.5" />
+                <span>{workspaceMode === 'live' ? 'Import Local Repo' : 'Add Project'}</span>
+              </Button>
+            </>
+          }
+        />
       </div>
 
       {/* Empty State or Split Master-Detail */}
@@ -200,7 +202,7 @@ export const ProjectsView: React.FC = () => {
       ) : (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
           {/* Left Project List */}
-          <div className="lg:col-span-5 border-r border-[var(--crs-border)] overflow-y-auto bg-[var(--crs-surface)] divide-y divide-[var(--crs-border)]">
+          <div className="lg:col-span-5 border-r border-[var(--crs-border)] overflow-y-auto bg-[var(--crs-nav-bg)] divide-y divide-[var(--crs-border)]">
             {projects.map((proj) => {
               const isSelected = proj.id === selectedProject.id;
               const isActive = proj.id === activeProject?.id;
@@ -210,9 +212,9 @@ export const ProjectsView: React.FC = () => {
                   type="button"
                   onClick={() => setSelectedId(proj.id)}
                   aria-current={isSelected ? 'true' : undefined}
-                  className={`w-full px-4 py-3 text-left transition-colors cursor-pointer ${
+                  className={`w-full px-4 py-3.5 text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[var(--crs-accent-muted)]'
+                      ? 'bg-[var(--crs-active-row)] shadow-[inset_2px_0_0_var(--crs-accent)]'
                       : 'hover:bg-[var(--crs-hover)]'
                   }`}
                 >
@@ -224,12 +226,12 @@ export const ProjectsView: React.FC = () => {
                       </span>
                       {isActive && (
                         <span className="text-[11px] text-[var(--crs-accent)] font-medium shrink-0">
-                          Active
+                          · Active
                         </span>
                       )}
                     </div>
                     <span
-                      className={`text-[11.5px] shrink-0 ${
+                      className={`text-[11.5px] font-medium shrink-0 ${
                         proj.indexingStatus === 'stale' || proj.staleFilesCount > 0
                           ? 'text-[var(--crs-warning)]'
                           : proj.indexingStatus === 'indexing'
@@ -265,23 +267,23 @@ export const ProjectsView: React.FC = () => {
           {/* Right Project Configuration & Details */}
           <div className="lg:col-span-7 overflow-y-auto p-6 space-y-5">
             <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-[var(--crs-border)]">
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="flex-1 min-w-[220px]">
+                <div className="flex items-center gap-2 text-[12px]">
                   <GitHostBadge host={selectedProject.host} />
-                  <span className="text-[var(--crs-text-muted)]">·</span>
-                  <span className="text-[12px] font-mono-code text-[var(--crs-text-secondary)]">
+                  <span className="text-[var(--crs-text-muted)]">/</span>
+                  <span className="font-mono-code text-[var(--crs-text-secondary)] truncate">
                     {selectedProject.fullName}
                   </span>
                 </div>
-                <h2 className="text-[17px] font-semibold text-[var(--crs-text-primary)] mt-1">
+                <h2 className="text-[18px] font-semibold text-[var(--crs-text-primary)] mt-1">
                   {selectedProject.name}
                 </h2>
-                <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-1 max-w-xl">
+                <p className="text-[12.5px] text-[var(--crs-text-secondary)] mt-1 leading-relaxed">
                   {selectedProject.description}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 {selectedProject.id !== activeProject?.id && (
                   <Button
                     variant="secondary"
@@ -292,7 +294,7 @@ export const ProjectsView: React.FC = () => {
                     }}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    Set active
+                    <span>Set active</span>
                   </Button>
                 )}
                 <Button
@@ -310,163 +312,167 @@ export const ProjectsView: React.FC = () => {
             </div>
 
             {isIndexingSelected && indexingSimulation && (
-              <div className="p-3.5 rounded-[6px] bg-[var(--crs-accent-muted)] border border-[var(--crs-accent-border)] space-y-2">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-[var(--crs-text-primary)]">
-                    {indexingSimulation.stageLabel}
-                  </span>
-                  <span className="font-mono-code tabular-nums text-[var(--crs-accent)]">
-                    {indexingSimulation.progress}%
-                  </span>
+              <AlertBanner tone="info" title={indexingSimulation.stageLabel}>
+                <div className="mt-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11.5px] font-mono-code tabular-nums">
+                    <span>Indexing repository into SQLite</span>
+                    <span className="text-[var(--crs-accent)] font-medium">
+                      {indexingSimulation.progress}%
+                    </span>
+                  </div>
+                  <ProgressBar label="Indexing progress" value={indexingSimulation.progress} />
                 </div>
-                <ProgressBar value={indexingSimulation.progress} />
-              </div>
+              </AlertBanner>
             )}
 
-            {/* Key Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
-                <div className="text-[11px] text-[var(--crs-text-muted)]">Indexed Files</div>
-                <div className="text-[16px] font-semibold tabular-nums text-[var(--crs-text-primary)] mt-1">
+            {/* Key Stats Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] divide-y sm:divide-y-0 sm:divide-x divide-[var(--crs-border)] overflow-hidden">
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--crs-text-secondary)]">Indexed Files</div>
+                <div className="text-[19px] font-semibold font-display tabular-nums text-[var(--crs-text-primary)] mt-1">
                   {selectedProject.indexedFilesCount}
                 </div>
               </div>
-              <div className="p-3 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
-                <div className="text-[11px] text-[var(--crs-text-muted)]">Code Symbols</div>
-                <div className="text-[16px] font-semibold tabular-nums text-[var(--crs-text-primary)] mt-1">
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--crs-text-secondary)]">Code Symbols</div>
+                <div className="text-[19px] font-semibold font-display tabular-nums text-[var(--crs-text-primary)] mt-1">
                   {selectedProject.symbolsCount.toLocaleString()}
                 </div>
               </div>
-              <div className="p-3 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
-                <div className="text-[11px] text-[var(--crs-text-muted)]">Active PRs / MRs</div>
-                <div className="text-[16px] font-semibold tabular-nums text-[var(--crs-text-primary)] mt-1">
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--crs-text-secondary)]">Active PRs / MRs</div>
+                <div className="text-[19px] font-semibold font-display tabular-nums text-[var(--crs-text-primary)] mt-1">
                   {projectPrCount}
                 </div>
               </div>
-              <div className="p-3 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)]">
-                <div className="text-[11px] text-[var(--crs-text-muted)]">Open Findings</div>
-                <div className="text-[16px] font-semibold tabular-nums text-[var(--crs-text-primary)] mt-1">
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--crs-text-secondary)]">Open Findings</div>
+                <div className="text-[19px] font-semibold font-display tabular-nums text-[var(--crs-text-primary)] mt-1">
                   {projectFindings.total}
                 </div>
               </div>
             </div>
 
             {/* Repository Configuration */}
-            <section className="p-4 rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] space-y-4">
-              <h3 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
-                Repository Configuration
-              </h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="target-branch-select"
-                    className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
-                  >
-                    Target Base Branch
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <GitBranch className="w-3.5 h-3.5 text-[var(--crs-text-muted)]" />
-                    <select
-                      id="target-branch-select"
-                      value={selectedProject.targetBranch}
-                      onChange={(e) => updateProjectBranch(selectedProject.id, e.target.value)}
-                      className="h-8 flex-1 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] font-mono-code text-[var(--crs-text-primary)]"
-                    >
-                      {selectedProject.availableBranches.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1">
-                    Last Indexed Commit
-                  </div>
-                  <div className="h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex items-center justify-between text-[12px] font-mono-code">
-                    <span className="inline-flex items-center gap-1.5 text-[var(--crs-text-primary)]">
-                      <GitCommitHorizontal className="w-3.5 h-3.5 text-[var(--crs-text-muted)]" />
-                      {selectedProject.lastIndexedCommit}
-                    </span>
-                    <span className="text-[var(--crs-text-muted)] truncate max-w-[140px]">
-                      {selectedProject.lastIndexedAt}
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1">
-                    {selectedProject.localPath ? 'Local Git Path' : 'Repository Location'}
-                  </div>
-                  <div className="h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex items-center text-[12px] font-mono-code text-[var(--crs-text-secondary)] truncate">
-                    {selectedProject.localPath ?? selectedProject.repoUrl}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1">
-                    Detected Stack
-                  </div>
-                  <div className="h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex items-center text-[12px] text-[var(--crs-text-primary)]">
-                    {selectedProject.language} · {selectedProject.framework}
-                  </div>
-                </div>
+            <section className="rounded-[6px] bg-[var(--crs-surface)] border border-[var(--crs-border)] overflow-hidden">
+              <div className="px-4 py-2.5 bg-[var(--crs-nav-bg)] border-b border-[var(--crs-border)]">
+                <h3 className="text-[13px] font-semibold text-[var(--crs-text-primary)]">
+                  Repository Configuration
+                </h3>
               </div>
 
-              <div className="pt-2 border-t border-[var(--crs-border)] flex flex-wrap items-center gap-2">
-                {workspaceMode === 'live' && selectedProject.localPath && (
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    onClick={() => {
-                      void refreshProjectDiff(selectedProject.id).catch((err) =>
-                        pushToast(err instanceof Error ? err.message : String(err), 'error')
-                      );
-                    }}
-                  >
-                    Refresh Local Git Diff
-                  </Button>
-                )}
-                {workspaceMode === 'live' && selectedProject.host !== 'local' && (
-                  <Button
-                    variant="secondary"
-                    size="xs"
-                    disabled={syncingRemote}
-                    onClick={() => {
-                      setSyncingRemote(true);
-                      void syncRemoteProject(selectedProject.id)
-                        .catch((err) =>
+              <div className="p-4 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="target-branch-select"
+                      className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                    >
+                      Target Base Branch
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <GitBranch className="w-3.5 h-3.5 text-[var(--crs-text-muted)] shrink-0" />
+                      <select
+                        id="target-branch-select"
+                        value={selectedProject.targetBranch}
+                        onChange={(e) => updateProjectBranch(selectedProject.id, e.target.value)}
+                        className="h-8 flex-1 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] font-mono-code text-[var(--crs-text-primary)]"
+                      >
+                        {selectedProject.availableBranches.map((b) => (
+                          <option key={b} value={b}>
+                            {b}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1">
+                      Last Indexed Commit
+                    </div>
+                    <div className="h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex items-center justify-between text-[12px] font-mono-code">
+                      <span className="inline-flex items-center gap-1.5 text-[var(--crs-text-primary)]">
+                        <GitCommitHorizontal className="w-3.5 h-3.5 text-[var(--crs-text-muted)]" />
+                        {selectedProject.lastIndexedCommit}
+                      </span>
+                      <span className="text-[var(--crs-text-muted)] truncate max-w-[140px]">
+                        {selectedProject.lastIndexedAt}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1">
+                      {selectedProject.localPath ? 'Local Git Path' : 'Repository Location'}
+                    </div>
+                    <div className="h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex items-center text-[12px] font-mono-code text-[var(--crs-text-secondary)] truncate">
+                      {selectedProject.localPath ?? selectedProject.repoUrl}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1">
+                      Detected Stack
+                    </div>
+                    <div className="h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border)] flex items-center text-[12px] text-[var(--crs-text-primary)]">
+                      {selectedProject.language} · {selectedProject.framework}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-[var(--crs-border)] flex flex-wrap items-center gap-2">
+                  {workspaceMode === 'live' && selectedProject.localPath && (
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        void refreshProjectDiff(selectedProject.id).catch((err) =>
                           pushToast(err instanceof Error ? err.message : String(err), 'error')
-                        )
-                        .finally(() => setSyncingRemote(false));
+                        );
+                      }}
+                    >
+                      Refresh Local Git Diff
+                    </Button>
+                  )}
+                  {workspaceMode === 'live' && selectedProject.host !== 'local' && (
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      disabled={syncingRemote}
+                      onClick={() => {
+                        setSyncingRemote(true);
+                        void syncRemoteProject(selectedProject.id)
+                          .catch((err) =>
+                            pushToast(err instanceof Error ? err.message : String(err), 'error')
+                          )
+                          .finally(() => setSyncingRemote(false));
+                      }}
+                    >
+                      {syncingRemote ? 'Syncing Remote…' : 'Sync Remote PRs/MRs'}
+                    </Button>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => {
+                      setActiveProjectId(selectedProject.id);
+                      setActiveScreen('intelligence');
                     }}
                   >
-                    {syncingRemote ? 'Syncing Remote…' : 'Sync Remote PRs/MRs'}
+                    Inspect Project Intelligence
                   </Button>
-                )}
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => {
-                    setActiveProjectId(selectedProject.id);
-                    setActiveScreen('intelligence');
-                  }}
-                >
-                  Inspect Project Intelligence
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => {
-                    setActiveProjectId(selectedProject.id);
-                    setActiveScreen('rules');
-                  }}
-                >
-                  Manage Project Rules
-                </Button>
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => {
+                      setActiveProjectId(selectedProject.id);
+                      setActiveScreen('rules');
+                    }}
+                  >
+                    Manage Project Rules
+                  </Button>
+                </div>
               </div>
             </section>
           </div>
@@ -485,18 +491,14 @@ export const ProjectsView: React.FC = () => {
         }
       >
         <form onSubmit={(e) => void handleAddProject(e)} className="space-y-3.5">
-          {formError && (
-            <div className="p-2.5 rounded-[6px] bg-[var(--crs-error-bg)] border border-[var(--crs-error)]/30 text-[12px] text-[var(--crs-error)]">
-              {formError}
-            </div>
-          )}
+          {formError && <AlertBanner tone="error">{formError}</AlertBanner>}
 
           {workspaceMode === 'live' ? (
             <>
               <div>
                 <label
                   htmlFor="import-local-path"
-                  className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                  className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                 >
                   Local Git Repository Path
                 </label>
@@ -510,7 +512,7 @@ export const ProjectsView: React.FC = () => {
                       if (formError) setFormError('');
                     }}
                     placeholder="/path/to/your/git-repository"
-                    className="flex-1 h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] font-mono-code text-[var(--crs-text-primary)]"
+                    className="flex-1 h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] font-mono-code text-[var(--crs-text-primary)]"
                   />
                   {isTauriRuntime() && (
                     <Button variant="secondary" size="sm" onClick={() => void handleBrowseFolder()}>
@@ -524,7 +526,7 @@ export const ProjectsView: React.FC = () => {
               <div>
                 <label
                   htmlFor="add-proj-desc"
-                  className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                  className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                 >
                   Description (optional)
                 </label>
@@ -534,14 +536,14 @@ export const ProjectsView: React.FC = () => {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Brief architectural purpose of this repository"
-                  className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] text-[var(--crs-text-primary)]"
+                  className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] text-[var(--crs-text-primary)]"
                 />
               </div>
             </>
           ) : (
             <>
               <div>
-                <span className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1.5">
+                <span className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1.5">
                   Repository Source
                 </span>
                 <div className="grid grid-cols-3 gap-2">
@@ -550,10 +552,10 @@ export const ProjectsView: React.FC = () => {
                       key={h}
                       type="button"
                       onClick={() => setHost(h)}
-                      className={`h-8 px-2.5 rounded-[6px] border flex items-center justify-center cursor-pointer ${
+                      className={`h-8 px-2.5 rounded-[4px] border flex items-center justify-center cursor-pointer transition-colors ${
                         host === h
-                          ? 'bg-[var(--crs-accent-muted)] border-[var(--crs-accent-border)]'
-                          : 'bg-[var(--crs-bg)] border-[var(--crs-border)] hover:bg-[var(--crs-hover)]'
+                          ? 'bg-[var(--crs-active-row)] border-[var(--crs-accent-border)]'
+                          : 'bg-[var(--crs-bg)] border-[var(--crs-border-strong)] hover:bg-[var(--crs-hover)]'
                       }`}
                     >
                       <GitHostBadge host={h} />
@@ -566,7 +568,7 @@ export const ProjectsView: React.FC = () => {
                 <div>
                   <label
                     htmlFor="add-proj-org"
-                    className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                    className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                   >
                     Organization / Namespace
                   </label>
@@ -575,13 +577,13 @@ export const ProjectsView: React.FC = () => {
                     type="text"
                     value={orgName}
                     onChange={(e) => setOrgName(e.target.value)}
-                    className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] text-[var(--crs-text-primary)]"
+                    className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] text-[var(--crs-text-primary)]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="add-proj-name"
-                    className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                    className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                   >
                     Repository Name
                   </label>
@@ -594,7 +596,7 @@ export const ProjectsView: React.FC = () => {
                       if (formError) setFormError('');
                     }}
                     placeholder="billing-ledger-core"
-                    className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] text-[var(--crs-text-primary)]"
+                    className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] text-[var(--crs-text-primary)]"
                   />
                 </div>
               </div>
@@ -602,7 +604,7 @@ export const ProjectsView: React.FC = () => {
               <div>
                 <label
                   htmlFor="add-proj-url"
-                  className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                  className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                 >
                   {host === 'local' ? 'Local Directory Path' : 'Repository URL (optional)'}
                 </label>
@@ -611,7 +613,7 @@ export const ProjectsView: React.FC = () => {
                   type="text"
                   value={repoUrl}
                   onChange={(e) => setRepoUrl(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12.5px] font-mono-code text-[var(--crs-text-primary)]"
+                  className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12.5px] font-mono-code text-[var(--crs-text-primary)]"
                 />
               </div>
 
@@ -619,7 +621,7 @@ export const ProjectsView: React.FC = () => {
                 <div>
                   <label
                     htmlFor="add-proj-lang"
-                    className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                    className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                   >
                     Language
                   </label>
@@ -627,7 +629,7 @@ export const ProjectsView: React.FC = () => {
                     id="add-proj-lang"
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    className="w-full h-8 px-2 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] text-[var(--crs-text-primary)]"
+                    className="w-full h-8 px-2 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12px] text-[var(--crs-text-primary)]"
                   >
                     <option value="TypeScript">TypeScript</option>
                     <option value="Go">Go</option>
@@ -639,7 +641,7 @@ export const ProjectsView: React.FC = () => {
                 <div>
                   <label
                     htmlFor="add-proj-fw"
-                    className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                    className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                   >
                     Framework
                   </label>
@@ -648,13 +650,13 @@ export const ProjectsView: React.FC = () => {
                     type="text"
                     value={framework}
                     onChange={(e) => setFramework(e.target.value)}
-                    className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] text-[var(--crs-text-primary)]"
+                    className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12px] text-[var(--crs-text-primary)]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="add-proj-branch"
-                    className="block text-[11.5px] font-medium text-[var(--crs-text-secondary)] mb-1"
+                    className="block text-[12px] font-medium text-[var(--crs-text-secondary)] mb-1"
                   >
                     Target Branch
                   </label>
@@ -663,14 +665,14 @@ export const ProjectsView: React.FC = () => {
                     type="text"
                     value={targetBranch}
                     onChange={(e) => setTargetBranch(e.target.value)}
-                    className="w-full h-8 px-2.5 rounded-[6px] bg-[var(--crs-bg)] border border-[var(--crs-border)] text-[12px] font-mono-code text-[var(--crs-text-primary)]"
+                    className="w-full h-8 px-2.5 rounded-[4px] bg-[var(--crs-bg)] border border-[var(--crs-border-strong)] text-[12px] font-mono-code text-[var(--crs-text-primary)]"
                   />
                 </div>
               </div>
             </>
           )}
 
-          <div className="pt-2 flex items-center justify-end gap-2 border-t border-[var(--crs-border)]">
+          <div className="pt-3 flex items-center justify-end gap-2 border-t border-[var(--crs-border)]">
             <Button variant="ghost" size="sm" onClick={() => setAddModalOpen(false)}>
               Cancel
             </Button>
