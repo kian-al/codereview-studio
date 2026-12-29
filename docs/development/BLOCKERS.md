@@ -1,5 +1,11 @@
 # Active blockers
 
+Owner action remains the original native draft. AGENT-TAURI needs authorized Rust runners. AGENT-DOTNET needs isolated OS vault fixtures and an approved grant lifetime. Low C drive space restricts fresh frontend builds. AGENT-02 must review execution before any integration.
+
+[Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.
+
+---
+
 ## Current blockers and owners
 
 - Owner must create the draft on 58592ea. No failed step can be identified without a run.

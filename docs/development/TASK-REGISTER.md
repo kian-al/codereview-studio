@@ -1,5 +1,11 @@
 # Task register
 
+Folder selection 3cc7036 awaits native tests. Credential policy 0d1279f awaits OS adapters, end-to-end redaction and cross-process verification. Inventory checker e160c85 awaits genuine signed artifacts. The owner has the original draft action.
+
+[Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.
+
+---
+
 ## Current work packages
 
 | Package | Owner | Acceptance and status |

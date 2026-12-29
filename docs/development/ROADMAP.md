@@ -1,5 +1,11 @@
 # Release program
 
+Preserve the original draft head. Test the folder and protocol branches on approved native runners. Validate OS adapters and integrate the consent policy into an actual redacted dispatch path only after independent review. Require platform-specific smoke and uninstall evidence before release.
+
+[Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.
+
+---
+
 ## Current gate sequence
 
 1. Hold the original validation head for the owner's draft. Capture actual runner evidence before changing that head.

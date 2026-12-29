@@ -1,5 +1,11 @@
 # Engineering handoff
 
+Resume from crs-delivery on codex/delivery-next. Verify git status, git worktree list, remote PR refs and the exact native-validation head before runner diagnostics. Use crs-desktop, crs-credentials and crs-consent for isolated checks. Keep the private workspace untouched.
+
+[Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.
+
+---
+
 ## Next session
 
 Use crs-protocol, crs-boundaries and crs-gates beside the public worktree. Check git worktree list, status and HEAD in each. Compare the public PR head with 58592ea49f4da653148fec7fd0d7069d303bc0ac. Keep the two newer candidates local until delivery is authorized. Reinstall generated dependencies using the correct branch lockfile. No job monitoring continues outside an active session.

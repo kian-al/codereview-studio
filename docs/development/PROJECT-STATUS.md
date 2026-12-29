@@ -1,5 +1,11 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+The folder chooser, offline consent and credential policies and release inventory checks have scoped approval. The new suites passed 4 client, 17 Windows .NET and 13 synthetic inventory tests. No hosted run, native execution or production security approval.
+
+[Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.
+
+---
+
 ## Current checkpoint
 
 No matching native PR or hosted jobs were available. The remote verification head remains unchanged. The separate native branch adds typed SQLite diagnostics and request multiplexing. Seven real .NET process tests, three simulated client tests, strict checking and the frontend build passed locally. The Rust and WebView paths remain unverified. All ten offline reference security tests passed. Neither Epic 1 nor production security is approved.
