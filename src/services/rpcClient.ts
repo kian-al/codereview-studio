@@ -75,5 +75,15 @@ export async function pickNativeFolder(): Promise<string | null> {
   if (!isTauriRuntime() || !window.__TAURI_INTERNALS__) {
     return null;
   }
-  return window.__TAURI_INTERNALS__.invoke<string | null>('pick_repository_folder');
+  try {
+    const value = await window.__TAURI_INTERNALS__.invoke<unknown>('pick_repository_folder');
+    if (value === null) return null;
+    if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value)
+        || !/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(value)) {
+      throw new Error();
+    }
+    return value;
+  } catch {
+    throw new Error('Native folder selection failed.');
+  }
 }

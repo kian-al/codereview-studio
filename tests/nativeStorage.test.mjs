@@ -49,3 +49,26 @@ test('native failures retain only safe structured codes and never retry over HTT
   }
   assert.equal(request.mock.callCount(), 0);
 });
+
+test('folder chooser uses the native command only and masks errors', async t => {
+  const { pickNativeFolder } = await import('../src/services/rpcClient.ts');
+  assert.equal(await pickNativeFolder(), null);
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected HTTP'); });
+  const calls = [];
+  let reply = null;
+  globalThis.window = { __TAURI_INTERNALS__: { invoke: async (...args) => {
+    calls.push(args);
+    if (reply instanceof Error) throw reply;
+    return reply;
+  } } };
+  t.after(() => { delete globalThis.window; });
+  for (reply of [null, '/tmp/project', 'C:\\Users\\fixture\\project']) {
+    assert.equal(await pickNativeFolder(), reply);
+  }
+  for (reply of [undefined, '../relative', '/tmp/\0bad', {}, new Error('private-path')]) {
+    await assert.rejects(pickNativeFolder(), { message: 'Native folder selection failed.' });
+  }
+  assert.equal(calls.length, 8);
+  for (const args of calls) assert.deepEqual(args, ['pick_repository_folder']);
+  assert.equal(request.mock.callCount(), 0);
+});
