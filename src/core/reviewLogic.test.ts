@@ -190,7 +190,7 @@ test('buildSystemPromptPreview reflects only enabled rules and privacy directive
       name: 'Require parameterized SQL',
       category: 'security',
       severity: 'critical',
-      source: 'repository',
+      source: 'custom',
       enabled: true,
       filePattern: 'src/**/*.ts',
       description: 'Never interpolate user or entity values into raw SQL queries.',
@@ -213,6 +213,9 @@ test('buildSystemPromptPreview reflects only enabled rules and privacy directive
   ];
 
   const preview = buildSystemPromptPreview(project, rules, { redactSecrets: true });
+  const pending = buildSystemPromptPreview(project, [{ ...rules[0], source: 'repository' }]);
+  assert.equal(pending.activeRuleCount, 0);
+  assert.ok(!pending.prompt.includes(rules[0].description));
   assert.equal(preview.activeRuleCount, 1);
   assert.ok(preview.prompt.includes('Require parameterized SQL'));
   assert.ok(!preview.prompt.includes('Disabled style check'));
