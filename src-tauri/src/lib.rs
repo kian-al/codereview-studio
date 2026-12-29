@@ -1,3 +1,4 @@
+mod folder;
 mod sidecar;
 
 use serde_json::Value;
@@ -33,15 +34,21 @@ async fn verification_ready(
         .map_err(|_| Fault::new(-32603, "Window unavailable"))
 }
 
+#[tauri::command]
+async fn pick_repository_folder(window: WebviewWindow) -> Result<Option<String>, &'static str> {
+    folder::pick(window).await
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
             app.manage(Supervisor::new(std::env::current_exe()?, data)?);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc_call, verification_ready])
+        .invoke_handler(tauri::generate_handler![rpc_call, verification_ready, pick_repository_folder])
         .build(tauri::generate_context!())
         .expect("Desktop initialization failed")
         .run(|app, event| {
