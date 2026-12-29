@@ -1,31 +1,16 @@
 import { useEffect, useState } from 'react';
-import { rpcCall } from './services/rpcClient';
+import { inspectNativeStorage } from './services/nativeStorage';
 
-export async function verifyStorage() {
-  const results = await Promise.all([rpcCall<unknown>('system.health'), rpcCall<unknown>('system.health')]);
-  const counts = results.map(result => {
-    if (!result || typeof result !== 'object' || !('launchCount' in result)
-      || typeof result.launchCount !== 'number' || !Number.isSafeInteger(result.launchCount)
-      || result.launchCount < 1 || result.launchCount > 0xffffffff) {
-      throw new Error('Invalid storage health response');
-    }
-    return result.launchCount;
-  });
-  if (counts[0] !== counts[1]) throw new Error('Inconsistent storage state');
-  return counts[0];
-}
-
-/** Standalone diagnostics for the health-only native candidate. Never start the reference app. */
 export default function NativeVerification() {
   const [attempt, retry] = useState(0);
   const [status, setStatus] = useState('Checking local storage…');
   useEffect(() => {
     let active = true;
     setStatus('Checking local storage…');
-    verifyStorage().then(async count => {
+    inspectNativeStorage().then(async ({ launchCount, sqliteVersion, schemaVersion }) => {
       if (!active) return;
-      await window.__TAURI_INTERNALS__!.invoke('verification_ready', { launchCount: count });
-      if (active) setStatus('Local storage responded. Sidecar launches: ' + count);
+      await window.__TAURI_INTERNALS__!.invoke('verification_ready', { launchCount });
+      if (active) setStatus('SQLite ' + sqliteVersion + ' · Schema ' + schemaVersion + ' · Sidecar launches ' + launchCount);
     }).catch(() => {
       if (active) setStatus('Native verification failed. Check the sidecar installation.');
     });
