@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio::sync::Mutex;
+use tokio::sync::{watch, Mutex, Semaphore};
 use tokio::time::{timeout, Duration};
 
 const MAX: usize = 16 * 1024 * 1024;
@@ -39,6 +39,8 @@ pub struct Supervisor {
     program: PathBuf,
     data: PathBuf,
     session: Mutex<Option<Session>>,
+    admission: Semaphore,
+    stopping: watch::Sender<bool>,
 }
 
 impl Supervisor {
@@ -50,14 +52,22 @@ impl Supervisor {
             program: binary(&exe),
             data,
             session: Mutex::new(None),
+            admission: Semaphore::new(4),
+            stopping: watch::channel(false).0,
         })
     }
 
-    // Only the health probe is exposed. Hold one transaction at a time and
-    // return ownership only after a validated reply. Cancellation drops the
-    // kill-on-drop child so a stale frame cannot reach the next request.
-    pub async fn health(&self) -> Result<Value, Fault> {
-        timeout(Duration::from_secs(30), async {
+    // These two short probes never submit long-running waits. A cancelled
+    // transaction owns its child until validation, so dropping the future
+    // kills the process and discards any potentially stale reply.
+    pub async fn probe(&self, method: &str) -> Result<Value, Fault> {
+        let mut stop = self.stopping.subscribe();
+        if *stop.borrow() {
+            return Err(EXIT);
+        }
+        let _permit = self.admission.try_acquire()
+            .map_err(|_| Fault::new(-32099, "Sidecar busy"))?;
+        let transaction = async {
             let mut slot = self.session.lock().await;
             let mut session = match slot.take() {
                 Some(mut old) if old.child.id().is_some() => {
@@ -69,15 +79,24 @@ impl Supervisor {
                 }
                 _ => self.start().await?,
             };
-            let health = session.call("system.health", json!({})).await?;
-            if health["ok"] != true { return Err(INVALID); }
-            let count = health["launchCount"].as_u64().ok_or(INVALID)?;
+            let raw = session.call(method, json!({})).await?;
+            let (count, result) = validate_probe(method, raw)?;
+            if session.launch.is_some_and(|prior| prior != count) {
+                return Err(INVALID);
+            }
             session.launch = Some(count);
+            session.health_checked |= method == "system.health";
+            session.storage_checked |= method == "storage.status";
             *slot = Some(session);
-            Ok(json!({ "launchCount": count }))
-        })
-        .await
-        .map_err(|_| TIMEOUT)?
+            Ok(result)
+        };
+        tokio::select! {
+            biased;
+            _ = stop.changed() => Err(EXIT),
+            result = timeout(Duration::from_secs(30), transaction) => {
+                result.map_err(|_| TIMEOUT)?
+            }
+        }
     }
 
     async fn start(&self) -> Result<Session, Fault> {
@@ -98,6 +117,8 @@ impl Supervisor {
             child,
             id: 0,
             launch: None,
+            health_checked: false,
+            storage_checked: false,
             limit: MAX,
         };
         let hello = session.call("system.initialize", json!({
@@ -114,10 +135,15 @@ impl Supervisor {
     }
 
     pub async fn matches_launch(&self, count: u32) -> bool {
-        count > 0 && self.session.lock().await.as_ref().and_then(|s| s.launch) == Some(u64::from(count))
+        let mut slot = self.session.lock().await;
+        slot.as_mut().is_some_and(|s| {
+            s.health_checked && s.storage_checked && s.launch == Some(u64::from(count))
+                && matches!(s.child.try_wait(), Ok(None))
+        })
     }
 
     pub async fn shutdown(&self) -> Result<(), Fault> {
+        self.stopping.send_replace(true);
         timeout(Duration::from_secs(3), async {
             if let Some(mut session) = self.session.lock().await.take() {
                 let ack = session.call("system.shutdown", json!({})).await?;
@@ -140,6 +166,8 @@ struct Session {
     output: BufReader<ChildStdout>,
     id: u64,
     launch: Option<u64>,
+    health_checked: bool,
+    storage_checked: bool,
     limit: usize,
 }
 
@@ -170,18 +198,57 @@ fn decode(frame: &[u8], id: u64) -> Result<Value, Fault> {
     if line.contains(&b'\r') || line.contains(&b'\n') {
         return Err(INVALID);
     }
-    let mut reply: Value = serde_json::from_slice(line).map_err(|_| INVALID)?;
-    if reply.as_object().map(|o| o.len()) != Some(3)
-        || reply["jsonrpc"] != "2.0" || reply["id"].as_u64() != Some(id)
-    {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Reply {
+        jsonrpc: String,
+        id: u64,
+        #[serde(default, deserialize_with = "present")]
+        result: Option<Value>,
+        #[serde(default, deserialize_with = "present")]
+        error: Option<Value>,
+    }
+
+    // Distinguish an explicit null from an absent field.
+    fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+        serde::Deserialize::deserialize(d).map(Some)
+    }
+
+    let reply: Reply = serde_json::from_slice(line).map_err(|_| INVALID)?;
+    if reply.jsonrpc != "2.0" || reply.id != id || id == 0 {
         return Err(INVALID);
     }
-    if let Some(result) = reply.get_mut("result") {
-        return Ok(result.take());
+    match (reply.result, reply.error) {
+        (Some(value), None) => Ok(value),
+        (None, Some(error)) => {
+            let code = error["code"].as_i64().ok_or(INVALID)?;
+            error["message"].as_str().ok_or(INVALID)?;
+            Err(Fault::new(code, "Backend rejected request"))
+        }
+        _ => Err(INVALID),
     }
-    let code = reply["error"]["code"].as_i64().ok_or(INVALID)?;
-    reply["error"]["message"].as_str().ok_or(INVALID)?;
-    Err(Fault::new(code, "Backend rejected request"))
+}
+
+fn validate_probe(method: &str, raw: Value) -> Result<(u64, Value), Fault> {
+    let count = raw["launchCount"].as_u64().filter(|n| (1..=u32::MAX as u64).contains(n))
+        .ok_or(INVALID)?;
+    match method {
+        "system.health" if raw["ok"] == true => Ok((count, json!({"launchCount": count}))),
+        "storage.status" => {
+            let version = raw["sqliteVersion"].as_str().ok_or(INVALID)?;
+            let schema = raw["schemaVersion"].as_u64().ok_or(INVALID)?;
+            if version.len() > 32 || !(3..=4).contains(&version.split('.').count())
+                || !version.split('.').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                || !(1..=i32::MAX as u64).contains(&schema)
+            {
+                return Err(INVALID);
+            }
+            Ok((count, json!({
+                "launchCount": count, "sqliteVersion": version, "schemaVersion": schema
+            })))
+        }
+        _ => Err(INVALID),
+    }
 }
 
 #[cfg(test)]
@@ -196,6 +263,23 @@ mod tests {
         assert!(decode(&valid[..valid.len()-1], 1).is_err());
         assert!(decode(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":1,\"error\":{}}\n", 1).is_err());
         assert!(decode(b"{\"jsonrpc\":\"2.0\",\"id\":null,\"result\":1}\n", 1).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_ids_and_ambiguous_envelopes() {
+        assert!(decode(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"id\":1,\"result\":true}\n", 1).is_err());
+        assert!(decode(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":true,\"error\":null}\n", 1).is_err());
+    }
+
+    #[test]
+    fn validates_and_projects_storage_status() {
+        let mut value = json!({"sqliteVersion":"3.50.4","schemaVersion":1,"launchCount":2,"path":"private"});
+        let (launch, output) = validate_probe("storage.status", value.clone()).unwrap();
+        assert_eq!(launch, 2);
+        assert!(output.get("path").is_none());
+        value["sqliteVersion"] = json!("invalid");
+        assert!(validate_probe("storage.status", value).is_err());
+        assert!(validate_probe("system.health", json!({"ok":true,"launchCount":0})).is_err());
     }
 
     #[test]

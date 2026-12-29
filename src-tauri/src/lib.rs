@@ -11,13 +11,13 @@ async fn rpc_call(
     method: String,
     params: Value,
 ) -> Result<Value, Fault> {
-    if window.label() != "main" || method != "system.health" {
+    if window.label() != "main" || !matches!(method.as_str(), "system.health" | "storage.status") {
         return Err(Fault::new(-32601, "Method unavailable"));
     }
     if params != serde_json::json!({}) {
         return Err(Fault::new(-32602, "Invalid parameters"));
     }
-    state.health().await
+    state.probe(&method).await
 }
 
 #[tauri::command]
