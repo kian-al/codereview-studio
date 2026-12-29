@@ -1,5 +1,7 @@
 name: Native desktop verification
 on:
+  push:
+    branches: [codex/desktop-next]
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
