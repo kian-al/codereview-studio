@@ -154,6 +154,14 @@ public sealed class SidecarTests : IDisposable
             Assert.Equal(1, status.GetProperty("launchCount").GetInt32());
             Assert.True(status.GetProperty("schemaVersion").GetInt32() > 0);
             Assert.NotEmpty(status.GetProperty("sqliteVersion").GetString()!);
+
+            await process.StandardInput.WriteAsync((Stop + "\n").AsMemory(), deadline.Token);
+            await process.StandardInput.FlushAsync(deadline.Token);
+            var ack = JsonSerializer.Deserialize<JsonElement>((await process.StandardOutput.ReadLineAsync(deadline.Token))!);
+            Assert.Equal(3, ack.GetProperty("id").GetInt32());
+            Assert.True(ack.GetProperty("result").GetProperty("walCheckpointed").GetBoolean());
+            await process.WaitForExitAsync(deadline.Token);
+            Assert.Equal(0, process.ExitCode);
         }
         finally
         {
