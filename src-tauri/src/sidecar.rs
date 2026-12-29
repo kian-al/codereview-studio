@@ -296,6 +296,11 @@ impl Mux {
     fn route(&self, frame: &[u8]) -> Result<bool, Fault> {
         let (id, reply) = parse(frame)?;
         let mut state = self.state.lock().unwrap();
+        // A checkpoint is a barrier: every previous request must have a
+        // response (including cancellation) before its acknowledgment.
+        if state.shutdown == Some(id) && state.pending.len() != 1 {
+            return Err(INVALID);
+        }
         let tx = state.pending.remove(&id).ok_or(INVALID)?;
         let _ = tx.send(reply);
         Ok(state.shutdown == Some(id))
@@ -418,6 +423,20 @@ mod tests {
         }
         assert!(mux.route(b"{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":true}\n").unwrap());
         assert_eq!(shutdown.receive().await.unwrap(), json!(true));
+    }
+
+    #[tokio::test]
+    async fn early_checkpoint_cannot_hide_a_pending_request() {
+        let mux = Arc::new(Mux::default());
+        let (writer, _frames) = mpsc::channel(5);
+        let pending = mux.request(&writer, "storage.status", json!({})).unwrap();
+        let checkpoint = mux.request(&writer, "system.shutdown", json!({})).unwrap();
+        let early = b"{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"ok\":true,\"walCheckpointed\":true}}\n";
+        let fault = read_loop(&early[..], &mux).await.unwrap_err();
+        assert_eq!(fault.code, INVALID.code);
+        mux.close(fault);
+        assert_eq!(pending.receive().await.unwrap_err().code, INVALID.code);
+        assert_eq!(checkpoint.receive().await.unwrap_err().code, INVALID.code);
     }
 
     #[tokio::test]
