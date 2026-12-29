@@ -90,7 +90,13 @@ jobs:
             osx-*) sqlite=libe_sqlite3.dylib ;;
           esac
           test -f "publish/$sqlite"
-          cp -R publish/. src-tauri/target/release/
+          # Confirm Tauri staged the actual externalBin before adding its native libraries.
+          cmp "publish/codereview-backend$EXT" "src-tauri/target/release/codereview-backend$EXT"
+          for file in publish/*; do
+            if [[ "$file" != "publish/codereview-backend$EXT" ]]; then
+              cp -R "$file" src-tauri/target/release/
+            fi
+          done
           test -f "src-tauri/target/release/codereview-studio-desktop$EXT"
           test -f "src-tauri/target/release/codereview-backend$EXT"
           if command -v sha256sum >/dev/null; then hashcmd=(sha256sum); else hashcmd=(shasum -a 256); fi
