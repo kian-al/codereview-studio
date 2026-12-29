@@ -75,7 +75,7 @@ For F-025, fingerprint the two v1 schemas, take a verified `.sqlite.bak` backup 
 ## 3. Node Backend Retirement Criteria
 
 `server.ts` and `server/*.ts` may ONLY be deleted after ALL of the following gates pass:
-1. All 32 production RPC methods in Section 1 (excluding test-only `projects.createFixtureRepo`) are implemented in `ReviewStudio.*` and pass automated xUnit integration tests.
+1. All 33 production RPC methods including `rules.approve` in Section 1 (excluding test-only `projects.createFixtureRepo`) are implemented in `ReviewStudio.*` and pass automated xUnit integration tests. Assert exact equality between the production router method set and the matrix excluding only `projects.createFixtureRepo`.
 2. The native G2.5 startup, folder selection, SQLite restart and shutdown checkpoint has independent approval.
 3. The full 18-step end-to-end vertical slice passes against the compiled `.NET 10` stdio sidecar (`codereview-backend.exe`) on Windows. Verify the supported Linux and macOS builds separately before cross-platform release.
 4. Native Tauri 2 desktop app boots, imports a real Git repo, indexes into SQLite + FTS5, survives full desktop exit and restart, executes a consent-gated review, and displays evidence-verified findings with zero console or IPC errors.

@@ -258,7 +258,7 @@ The historical audits remain intact. F-015 is critical and F-018 and F-019 are h
 | Finding | Story | Gate | Owner | Required evidence |
 | --- | --- | --- | --- | --- |
 | F-001 | 1.2, 1.4 | G1 | AGENT-DOTNET | SqliteMigrationTests and legacy upgrades |
-| F-002 | 5.2 | G5 | AGENT-DOTNET | All 32 production methods pass parity |
+| F-002 | 5.2 | G5 | AGENT-DOTNET | Verify exact parity for all 33 production methods including `rules.approve`, excluding only `projects.createFixtureRepo` |
 | F-003 | 2.2–2.4 | G2 | AGENT-TAURI, AGENT-FRONTEND | Golden RPC envelopes |
 | F-004 | 2.3 | G2 | AGENT-01 | No production listeners and development harness rejection tests |
 | F-005 | 3.1, 3.4 | G3 | AGENT-DOTNET | OsCredentialStoreTests and WindowsCredManSecurityTests |
