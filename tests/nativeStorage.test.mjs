@@ -33,3 +33,19 @@ test('native status validates both replies and projects only allowed fields', as
   status.sqliteVersion = 'not a version';
   await assert.rejects(inspectNativeStorage());
 });
+
+test('native failures retain only safe structured codes and never retry over HTTP', async t => {
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected HTTP'); });
+  t.after(() => { delete globalThis.window; });
+  for (const code of [-32003, -32098, -32099, -32800, 42]) {
+    globalThis.window = { __TAURI_INTERNALS__: { invoke: async () => {
+      throw { code, message: 'private-marker', data: 'private-marker' };
+    } } };
+    await assert.rejects(inspectNativeStorage(), error => {
+      assert.equal(error.code, code === 42 ? -32603 : code);
+      assert.doesNotMatch(String(error) + JSON.stringify(error), /private-marker/);
+      return true;
+    });
+  }
+  assert.equal(request.mock.callCount(), 0);
+});

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { inspectNativeStorage } from './services/nativeStorage';
+import { inspectNativeStorage, NativeStorageError } from './services/nativeStorage';
 
 export default function NativeVerification() {
   const [attempt, retry] = useState(0);
@@ -11,8 +11,8 @@ export default function NativeVerification() {
       if (!active) return;
       await window.__TAURI_INTERNALS__!.invoke('verification_ready', { launchCount });
       if (active) setStatus('SQLite ' + sqliteVersion + ' · Schema ' + schemaVersion + ' · Sidecar launches ' + launchCount);
-    }).catch(() => {
-      if (active) setStatus('Native verification failed. Check the sidecar installation.');
+    }).catch((error: unknown) => {
+      if (active) setStatus(error instanceof NativeStorageError ? error.message : 'Native verification failed. Check the sidecar installation.');
     });
     return () => { active = false; };
   }, [attempt]);
