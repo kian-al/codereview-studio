@@ -113,4 +113,62 @@ public sealed class SidecarTests : IDisposable
         Assert.Equal(2, restored[1].GetProperty("result").GetProperty("launchCount").GetInt32());
         Assert.True(restored[2].GetProperty("result").GetProperty("walCheckpointed").GetBoolean());
     }
+    [Fact]
+    public async Task ControlCallsRemainAvailableWhileWaitingForStorage()
+    {
+        const string wait = """{"jsonrpc":"2.0","id":9,"method":"storage.status","params":{"minimumLaunchCount":99,"timeoutMs":30000}}""";
+        const string cancel = """{"jsonrpc":"2.0","id":7,"method":"system.cancel","params":{"requestId":9}}""";
+        var replies = await Exchange(Init, wait, wait, Health, cancel, Stop);
+        Assert.Equal(-32600, replies[1].GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(JsonValueKind.Null, replies[1].GetProperty("id").ValueKind);
+        Assert.True(replies[2].GetProperty("result").GetProperty("ok").GetBoolean());
+        var ack = replies.Single(r => r.GetProperty("id").ToString() == "7");
+        Assert.True(ack.GetProperty("result").GetProperty("cancelled").GetBoolean());
+        var result = replies.Single(r => r.GetProperty("id").ToString() == "9");
+        Assert.Equal(-32800, result.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Fact]
+    public async Task StorageStatusAndTimeoutAreCorrelated()
+    {
+        using var process = Process.Start(new ProcessStartInfo("dotnet")
+        {
+            ArgumentList = { Path.Combine(AppContext.BaseDirectory, "codereview-backend.dll"), "--data-dir", dir.FullName },
+            RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false
+        })!;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try
+        {
+            const string wait = """{"jsonrpc":"2.0","id":9,"method":"storage.status","params":{"minimumLaunchCount":99,"timeoutMs":50}}""";
+            await process.StandardInput.WriteAsync((Init + "\n" + wait + "\n" + Health.Replace("system.health", "storage.status") + "\n").AsMemory(), deadline.Token);
+            await process.StandardInput.FlushAsync(deadline.Token);
+            var results = new Dictionary<int, JsonElement>();
+            for (int i = 0; i < 3; i++)
+            {
+                var response = JsonSerializer.Deserialize<JsonElement>((await process.StandardOutput.ReadLineAsync(deadline.Token))!);
+                results.Add(response.GetProperty("id").GetInt32(), response);
+            }
+            Assert.Equal(-32098, results[9].GetProperty("error").GetProperty("code").GetInt32());
+            var status = results[2].GetProperty("result");
+            Assert.Equal(3, status.EnumerateObject().Count());
+            Assert.Equal(1, status.GetProperty("launchCount").GetInt32());
+            Assert.True(status.GetProperty("schemaVersion").GetInt32() > 0);
+            Assert.NotEmpty(status.GetProperty("sqliteVersion").GetString()!);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill();
+            await process.WaitForExitAsync(deadline.Token);
+        }
+    }
+    [Fact]
+    public async Task SaturatedStorageStillAcceptsShutdown()
+    {
+        const string wait = """{"jsonrpc":"2.0","id":9,"method":"storage.status","params":{"minimumLaunchCount":99,"timeoutMs":30000}}""";
+        var requests = Enumerable.Range(5, 5).Select(id => wait.Replace(":9,", $":{id},"));
+        var replies = await Exchange([Init, .. requests, Stop]);
+        Assert.Equal(-32099, replies[1].GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(4, replies[^1].GetProperty("result").GetProperty("cancelledJobs").GetInt32());
+        Assert.All(replies[2..6], r => Assert.Equal(-32800, r.GetProperty("error").GetProperty("code").GetInt32()));
+    }
 }

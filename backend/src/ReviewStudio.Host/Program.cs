@@ -37,7 +37,84 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
     private bool ready;
     private bool done;
 
+    private readonly object gate = new();
+    private readonly Dictionary<long, (CancellationTokenSource Stop, Task Worker)> pending = new();
+    private readonly SemaphoreSlim writer = new(1, 1);
+    private sealed record StatusRequest(int MinimumLaunchCount, int TimeoutMs);
+    private sealed record Status(string sqliteVersion, long schemaVersion, long launchCount);
+
+    private int Drain()
+    {
+        Task[] workers;
+        lock (gate)
+        {
+            workers = pending.Values.Select(x => x.Worker).ToArray();
+            foreach (var job in pending.Values.ToArray()) job.Stop.Cancel();
+        }
+        Task.WaitAll(workers);
+        return workers.Length;
+    }
+
+    private void Start(long id, StatusRequest request)
+    {
+        lock (gate)
+        {
+            if (pending.Count >= 4) { Error(id, -32099, "Busy"); return; }
+            var stop = new CancellationTokenSource();
+            var connectionString = db.ConnectionString;
+            var worker = Task.Run(async () =>
+            {
+                using var deadline = new CancellationTokenSource(request.TimeoutMs);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, deadline.Token);
+                Status? status = null;
+                try
+                {
+                    using var reader = new SqliteConnection(connectionString);
+                    reader.Open();
+                    using var query = reader.CreateCommand();
+                    query.CommandText = "SELECT sqlite_version(), (SELECT schema_version FROM pragma_schema_version), launches FROM startup WHERE id=1";
+                    while (true)
+                    {
+                        linked.Token.ThrowIfCancellationRequested();
+                        using (var row = query.ExecuteReader())
+                        {
+                            if (!row.Read()) break;
+                            if (row.GetInt64(2) >= request.MinimumLaunchCount)
+                            {
+                                status = new(row.GetString(0), row.GetInt64(1), row.GetInt64(2));
+                                break;
+                            }
+                        }
+                        await Task.Delay(100, linked.Token);
+                    }
+                }
+                catch (OperationCanceledException) when (linked.IsCancellationRequested) { }
+                catch (SqliteException) { status = null; }
+                finally
+                {
+                    lock (gate)
+                    {
+                        pending.Remove(id);
+                        bool cancelled = stop.IsCancellationRequested;
+                        stop.Dispose();
+                        if (cancelled) Error(id, -32800, "Request cancelled");
+                        else if (deadline.IsCancellationRequested) Error(id, -32098, "Request timeout");
+                        else if (status is null) Error(id, -32603, "Storage failure");
+                        else Write(new { jsonrpc = "2.0", id, result = status });
+                    }
+                }
+            });
+            pending.Add(id, (stop, worker));
+        }
+    }
+
     public bool Run(Stream input)
+    {
+        try { return ReadFrames(input); }
+        finally { Drain(); }
+    }
+
+    private bool ReadFrames(Stream input)
     {
         var buffer = new byte[8192];
         using var frame = new MemoryStream();
@@ -67,9 +144,14 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(value);
         if (bytes.Length > limit) throw new InvalidDataException();
-        output.Write(bytes);
-        output.WriteByte(10);
-        output.Flush();
+        writer.Wait();
+        try
+        {
+            output.Write(bytes);
+            output.WriteByte(10);
+            output.Flush();
+        }
+        finally { writer.Release(); }
     }
 
     private void Error(long? id, int code, string message) =>
@@ -96,6 +178,10 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                 Error(null, -32600, "Invalid Request");
                 return;
             }
+            lock (gate)
+            {
+                if (pending.ContainsKey(key)) { Error(null, -32600, "Duplicate request"); return; }
+            }
             id = key;
             var p = r.GetProperty("params");
             void Reply(object result) => Write(new { jsonrpc = "2.0", id, result });
@@ -112,7 +198,7 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                 limit = Math.Min(requested, limit);
                 Reply(new { protocolVersion = "1.0", backendVersion = "0.1.0", maxFrameBytes = limit,
                     gitAvailable = false, gitVersion = (string?)null, appDataDir = directory,
-                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown" } });
+                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel" } });
                 ready = true;
                 return;
             }
@@ -120,6 +206,23 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
             using var sql = db.CreateCommand();
             switch (method)
             {
+                case "storage.status" when Shape(p):
+                    Start(key, new(1, 30000));
+                    break;
+                case "storage.status" when Shape(p, "minimumLaunchCount", "timeoutMs") &&
+                    p.GetProperty("minimumLaunchCount").TryGetInt32(out int minimum) && minimum > 0 &&
+                    p.GetProperty("timeoutMs").TryGetInt32(out int timeout) && timeout is >= 1 and <= 30000:
+                    Start(key, new(minimum, timeout));
+                    break;
+                case "system.cancel" when Shape(p, "requestId") &&
+                    p.GetProperty("requestId").TryGetInt64(out long target) && target is >= 1 and <= 9007199254740991:
+                    lock (gate)
+                    {
+                        bool cancelled = pending.TryGetValue(target, out var job) && !job.Stop.IsCancellationRequested;
+                        if (cancelled) job.Stop.Cancel();
+                        Reply(new { cancelled });
+                    }
+                    break;
                 case "system.health" when Shape(p):
                     sql.CommandText = "SELECT launches FROM startup WHERE id=1";
                     Reply(new { ok = true, launchCount = (long)sql.ExecuteScalar()!, gitAvailable = false,
@@ -127,12 +230,13 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                     break;
                 case "system.shutdown" when Shape(p) || (Shape(p, "timeoutMs") &&
                     p.GetProperty("timeoutMs").TryGetInt32(out var ms) && ms == 3000):
+                    int cancelledJobs = Drain();
                     sql.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
                     if ((long)sql.ExecuteScalar()! != 0) { Error(id, -32603, "Checkpoint busy"); return; }
-                    Reply(new { ok = true, walCheckpointed = true, cancelledJobs = 0 });
+                    Reply(new { ok = true, walCheckpointed = true, cancelledJobs });
                     done = true;
                     break;
-                case "system.health" or "system.shutdown":
+                case "system.health" or "system.shutdown" or "system.cancel" or "storage.status":
                     Error(id, -32602, "Invalid params");
                     break;
                 default:
