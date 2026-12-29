@@ -52,7 +52,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth dbus-x11
       - name: Verify native toolchains
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
@@ -82,7 +82,9 @@ jobs:
         run: |
           cargo test --manifest-path src-tauri/Cargo.toml
           cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-          npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --no-bundle
+          flags=()
+          if [[ "$RUNNER_OS" != Windows ]]; then flags=(--features ci-webview); fi
+          npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --no-bundle "${flags[@]}"
           # Verification layout only. Stage native SQLite beside the sidecar.
           case "$RID" in
             win-*) sqlite=e_sqlite3.dll ;;
@@ -102,6 +104,12 @@ jobs:
           if command -v sha256sum >/dev/null; then hashcmd=(sha256sum); else hashcmd=(shasum -a 256); fi
           "${hashcmd[@]}" "src-tauri/target/release/codereview-studio-desktop$EXT" "src-tauri/target/release/codereview-backend$EXT" "publish/$sqlite" > evidence/binaries.sha256
           cp src-tauri/Cargo.lock evidence/
+      - name: Check real Linux and macOS WebView restart
+        if: runner.os != 'Windows'
+        run: |
+          wrapper=()
+          if [[ "$RUNNER_OS" == Linux ]]; then wrapper=(xvfb-run -a dbus-run-session --); fi
+          "${wrapper[@]}" python3 tests/unix_webview.py src-tauri/target/release/codereview-studio-desktop | tee evidence/webview-smoke.txt
       - name: Check actual Windows WebView and SQLite restart
         if: runner.os == 'Windows'
         shell: pwsh

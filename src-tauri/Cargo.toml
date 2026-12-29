@@ -5,6 +5,9 @@ description = "CodeReview Studio native desktop shell (Tauri 2 + .NET 10 sidecar
 authors = ["CodeReview Studio Engineering"]
 edition = "2021"
 
+[features]
+ci-webview = []
+
 [lib]
 name = "codereview_studio_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]

@@ -31,7 +31,13 @@ async fn verification_ready(
         return Err(Fault::new(-32602, "Invalid verification state"));
     }
     window.set_title(&format!("CRS verified {launch_count}"))
-        .map_err(|_| Fault::new(-32603, "Window unavailable"))
+        .map_err(|_| Fault::new(-32603, "Window unavailable"))?;
+    #[cfg(all(unix, feature = "ci-webview"))]
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--verify-and-exit") {
+        println!("CRS verified {launch_count}");
+        window.app_handle().exit(0);
+    }
+    Ok(())
 }
 
 #[tauri::command]
