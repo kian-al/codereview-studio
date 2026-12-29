@@ -8,7 +8,8 @@ The integration source is origin/develop in kian-al/codereview-studio. Verify `g
 | codereview-studio-pajamas | feature/pajamas-design-system | Rejected candidate with local remediation edits. Preserve as evidence. |
 | codereview-studio-pajamas-remediation | fix/pajamas-review | Replacement `70188ad1aaeec150728bb402971e85a0315807e2` awaiting review |
 | codereview-studio-governance | docs/engineering-governance | Governance and Gate 0 design work |
-| codereview-studio-community | docs/community-readiness | Community documentation in progress |
+| codereview-studio-community | docs/community-readiness | Community candidate 6914c72 under review |
+| codereview-studio-release-prep | docs/release-preparation | Release planning candidate cff2454 under review |
 
 ## Resume sequence
 

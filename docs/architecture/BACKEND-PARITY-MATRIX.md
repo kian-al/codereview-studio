@@ -26,8 +26,8 @@ The 23 existing Node.js RPC operations (from `server/rpcHandler.ts:117-217`), pl
 | 12 | `projects.updateInstructions` | VERIFIED (`:151`) | **MISSING** | `Features/Projects/UpdateProjectInstructionsCommand` | Persist custom instructions with length/sanitization validation | `ProjectsRpcTests.UpdateInstructions` |
 | 13 | `git.inspect` | Implicit | PARTIAL (`:64`) | `Features/Projects/InspectGitRepoQuery` | Return full stack detection, branches, remote host, HEAD commit | `GitCliAdapterTests.Inspect` |
 | 14 | `rules.discover` | VERIFIED (`:157`) | **MISSING** | `Features/Rules/DiscoverRepositoryRulesCommand` | Read rule files from committed Git tree (`SECURITY.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `AGENTS.md`, `.cursorrules`, `RULES.md`, `tsconfig.json`, `.editorconfig`) | `RuleDiscoveryTests` |
-| 15 | `rules.toggle` | VERIFIED (`:160`) | **MISSING** | `Features/Rules/ToggleRuleCommand` | Atomic toggle returning updated rule state | `RulesCrudTests` |
-| 16 | `rules.upsert` | VERIFIED (`:163`) | **MISSING** | `Features/Rules/UpsertRuleCommand` | Validate rule syntax & file glob via Domain rules | `RulesCrudTests` |
+| 15 | `rules.toggle` | VERIFIED (`:160`) | **MISSING** | `Features/Rules/ToggleRuleCommand` | Toggle only approved or user-authored rules. Reject pending enablement. | `RulesCrudTests` |
+| 16 | `rules.upsert` | VERIFIED (`:163`) | **MISSING** | `Features/Rules/UpsertRuleCommand` | Validate syntax and glob. Preserve server-owned provenance and invalidate approval on changes. | `RulesCrudTests` |
 | 17 | `rules.delete` | VERIFIED (`:166`) | **MISSING** | `Features/Rules/DeleteRuleCommand` | Return `NotFound` error if missing | `RulesCrudTests` |
 | 18 | `reviews.run` | VERIFIED (`:169`) | **MISSING** | `Features/Reviews/EnqueueReviewCommand` + `ReviewPipeline` | Enforce `SourceTransmissionPolicy`, FTS5+Graph context, secret redaction, immutable snapshot evidence validation | `ReviewPipelineEndToEndTests` |
 | 19 | `findings.updateStatus` | VERIFIED (`:176`) | **MISSING** | `Features/Findings/UpdateFindingStatusCommand` | Enforce valid `FindingStatus` enum transitions | `FindingsTriageTests` |
@@ -45,6 +45,7 @@ The 23 existing Node.js RPC operations (from `server/rpcHandler.ts:117-217`), pl
 | 31 | `prs.getDiff` | Embedded in bootstrap | MISSING | `Features/Reviews/GetDiffQuery` | Snapshot-bound paginated diff | `DiffPageContractTests` |
 | 32 | `intelligence.getProjectGraph` | Embedded in bootstrap | MISSING | `Features/Intelligence/GetProjectGraphQuery` | Snapshot-bound graph and knowledge pages | `GraphPageContractTests` |
 | 33 | `jobs.get` | NEW | MISSING | `Features/Jobs/GetJobQuery` | Recover state and typed result after reconnect | `JobReconciliationTests` |
+| 34 | `rules.approve` | NEW | MISSING | `Features/Rules/ApproveDiscoveredRuleCommand` | Explicit user decision bound to the displayed revision | `RuleTrustTierTests` |
 
 ### Live contract and migration checks
 

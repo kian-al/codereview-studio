@@ -9,9 +9,10 @@ Public integration base `8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764`. Rejected red
 | PDS-13, 14 | Candidate changes | Verify bundle size, config loading and absence of external font requests |
 | PDS review | Active | AGENT-02 verdict for `70188ad1aaeec150728bb402971e85a0315807e2` |
 | Governance | Active | Review workflow, guardrails, status, blockers and recovery |
-| Gate 0 | Active | Review all design corrections against the independent verdict |
+| Gate 0 | Consent exception, rule approval and Git confinement clarified after review of b65b9dd. Re-review pending | Review all design corrections against the independent verdict |
 | CI | Workflow drafted | Verify clean execution on three supported runners after approval |
 | Community readiness | Local candidate 6914c72 | Review guides, templates and disclosure instructions |
-| Phases 04–16 | Pending | Follow the [roadmap](ROADMAP.md) and required independent gates |
+| Release preparation | Local candidate cff2454 | Check threat model, budgets, license inventory and release checklist |
+| Phases 04–16 | Implementation pending | Follow the [roadmap](ROADMAP.md) and required independent gates |
 
 The replacement passed a fresh locked install, dependency checks, TypeScript, the production build and all 8 existing tests. The main JS chunk measured 476.06 kB. All 18 browser checks passed on the replacement. Independent review remains pending. Record acceptance against the reviewed SHA before integration.

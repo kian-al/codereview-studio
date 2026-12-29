@@ -43,6 +43,9 @@ CodeReview Studio is a **Windows-first, local-first native desktop application**
 5. **No Shell Execution or Unvalidated URLs:** All Git commands use explicit argument lists (`shell: false` / `UseShellExecute = false`). All outbound HTTP calls disable auto-redirects (`AllowAutoRedirect = false`), enforce timeouts, and validate DNS-resolved IPs against metadata/link-local blocks.
 6. **Zero `stdout` Pollution in Sidecar:** `.NET 10` `stdout` is strictly NDJSON JSON-RPC 2.0 frames. All diagnostic logging goes strictly to `stderr`.
 
+7. **Rule provenance (F-021):** Discovered rules start disabled and unapproved. Only explicit `rules.approve` for the reviewed revision grants trust. Changes invalidate approval. Keep untrusted repository text out of system instructions.
+8. **Git confinement (F-022):** Use read-only allowlisted commands, disable hooks, monitors, paging, external diff, text conversion and external protocols. Disable prompts, bound both output streams and enforce deadlines. Reject root escapes and verify full commit identity.
+
 ---
 
 ## 4. Coding & Pattern Rules
@@ -64,6 +67,6 @@ No epic in `docs/development/REMEDIATION-ROADMAP.md` is complete until:
 
 Start with [the handoff](docs/development/HANDOFF.md), [task register](docs/development/TASK-REGISTER.md) and [blockers](docs/development/BLOCKERS.md). Follow the [agent workflow](docs/governance/AGENT-WORKFLOW.md), [completion criteria](docs/governance/DEFINITION-OF-DONE.md) and [architecture guardrails](docs/governance/ARCHITECTURE-GUARDRAILS.md).
 
-The release target includes Windows, Linux and macOS. Verify the Windows walking skeleton first. Apply the same review requirements to F-021 through F-034 and new findings. Treat the Node service as a migration reference restricted to isolated test fixtures. The approved Pajamas direction includes accessibility and responsive corrections.
+The release target includes Windows, Linux and macOS. Require independent G2.5 Windows native startup, IPC, folder selection, SQLite restart and shutdown verification before Epics 3–6 (F-034). Apply the same review requirements to F-021 through F-034 and new findings. Treat the Node service as a migration reference restricted to isolated test fixtures. The approved Pajamas direction includes accessibility and responsive corrections.
 
 Use real specialists where available. AGENT-01 integrates, AGENT-02 independently reviews immutable candidate SHAs. Keep production changes behind the relevant gates. Never self-merge, force-push, publish private history or activate a release without owner authorization.

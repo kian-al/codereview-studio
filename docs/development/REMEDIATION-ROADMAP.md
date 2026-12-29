@@ -118,7 +118,7 @@
    - Implement `providers.setSecret` (write-only, returns presence only), `providers.deleteSecret`, and ensure zero secrets cross IPC on read or appear in SQLite/logs.
 2. **Story 3.2 — Backend-Enforced Source Transmission Consent & Privacy Policies**
    - Implement `SourceTransmissionPolicy` in `ReviewStudio.Domain` and `privacy.setConsent` handler.
-   - Enforce cloud egress consent before any OpenAI/Anthropic/Gemini request (return `-32010 CONSENT_REQUIRED` with zero outbound HTTP if unapproved).
+   - Check consent before every external source-bearing review. Return `-32010 CONSENT_REQUIRED` with zero outbound HTTP for denied reviews. Allow only user-initiated source-free probes and model discovery under the same endpoint and credential controls.
    - Enforce `localOnlyMemory` (exclude project memory from cloud prompts), `tokenBudget` truncation, and real `zeroDataRetentionHeader` where supported.
 3. **Story 3.3 — SSRF-Hardened Multi-Provider Gateway & Dynamic Model Discovery**
    - Implement `SafeHttpEndpointValidator` + `SocketsHttpHandler` (`AllowAutoRedirect = false`, DNS IP filtering blocking `169.254.0.0/16`, `fe80::/10`, multicast, and metadata endpoints, strict timeouts, response size limits).
@@ -132,7 +132,7 @@
 ### Acceptance Criteria & Tests
 - QueuedConsentRevocationTests, WindowsCredManSecurityTests, ConnectCallbackSsrfTests, RedirectCredentialLeakTests and live Settings tests pass.
 - `OsCredentialStoreTests` pass write/read/delete/restart on Windows Credential Manager.
-- `SourceTransmissionPolicyTests` prove zero outbound HTTP without consent and memory stripping when `localOnlyMemory = true`.
+- `SourceTransmissionPolicyTests` prove zero outbound HTTP for denied reviews and memory stripping when `localOnlyMemory = true`. Test that explicitly requested probes and model discovery carry no source or memory.
 - `EndpointSecurityValidatorTests` block IPv4/IPv6 metadata, hex/decimal IPs, and 302 redirects across ALL providers (including Ollama & OpenAI-compatible).
 - **Independent Review Gate (G3 — Security Mandatory):** AGENT-02 performs line-by-line security audit of CredMan P/Invoke, SSRF handler, and consent policy.
 
@@ -198,6 +198,8 @@
 - **Independent Review Gate (G5):** AGENT-02 verifies 100% completion of `BACKEND-PARITY-MATRIX.md`.
 
 ---
+
+Require RuleTrustTierTests for explicit approval of the reviewed rule revision. Toggle and upsert cannot grant trust. Changed content must return to disabled and pending approval.
 
 ## Epic 6 — Frontend State Decomposition, Lazy Demo Mode & Build Hygiene
 

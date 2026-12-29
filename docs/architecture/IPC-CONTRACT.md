@@ -173,6 +173,10 @@ Use `providers.deleteSecret` with `{ providerId }` for removal. Live Settings mu
 - **Request:** `{ "providerId": "openai" }` *(No `apiKey` or `endpointUrl` passed over RPC! Backend reads persisted config + OS credential store directly.)*
 - **Response:** `{ "ok": boolean, "latencyMs": number, "message": string, "mode": "cloud" | "local-http" | "unconfigured" }`
 
+### `rules.approve` (F-021)
+
+Accept `{ projectId, ruleId, expectedRevision }` only from an explicit confirmation of the displayed content. The backend checks ownership, pending provenance and the current content digest inside a transaction. Return the approved revision and disabled state. A separate toggle enables the rule. Reject stale revisions with `-32002`. Discovery, import, upsert and toggle cannot assert trust or supply approval metadata.
+
 ### `privacy.setConsent` (New — Enforces `F-006`)
 - **Request:** `{ "scope": "global" | "project", "projectId"?: string, "providerId": string, "endpointId": string, "allowDiffEgress": boolean, "allowMemoryEgress": boolean }`
 - **Response:** `{ "consentId": string, "grantedAt": string | null, "revokedAt": string | null, "allowDiffEgress": boolean, "allowMemoryEgress": boolean }`
