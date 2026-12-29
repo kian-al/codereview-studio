@@ -1,5 +1,7 @@
 # Engineering handoff
 
+> **Recovery checkpoint** — [Current status, blockers and next tasks](INTEGRATION-VALIDATION.md) supersede earlier states below. The [draft PR pack](PR-DELIVERY-PACK.md) lists the published heads. Native desktop execution and security acceptance remain blocked.
+
 The integration source is origin/develop in kian-al/codereview-studio. Verify `git worktree list`, `git status -sb`, `git log -1 --format='%H %P'` and `git ls-remote origin refs/heads/develop` before resuming. Use the public checkout for integration reads. The original local main has private history and a local README change. Keep it and its backup ref private.
 
 | Worktree | Branch | State |

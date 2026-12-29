@@ -1,5 +1,7 @@
 # Task register
 
+> **Recovery checkpoint** — [Current status, blockers and next tasks](INTEGRATION-VALIDATION.md) supersede earlier states below. The [draft PR pack](PR-DELIVERY-PACK.md) lists the published heads. Native desktop execution and security acceptance remain blocked.
+
 Public integration base `8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764`. Rejected redesign `f774976545aa176364085761ee03e6bdbe1f30b0` remains private to local development. The replacement commit is a direct child of the public base.
 
 | Work | State | Acceptance |

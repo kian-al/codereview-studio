@@ -1,5 +1,7 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+> **Recovery checkpoint** — [Current status, blockers and next tasks](INTEGRATION-VALIDATION.md) supersede earlier states below. The [draft PR pack](PR-DELIVERY-PACK.md) lists the published heads. Native desktop execution and security acceptance remain blocked.
+
 **Updated:** 2026-12-28  
 **Owner:** AGENT-01 (Principal Software Architect, Lead Developer & Multi-Agent Orchestrator)  
 **Review Status:** **Awaiting Independent Review & Sign-Off by AGENT-02**  
