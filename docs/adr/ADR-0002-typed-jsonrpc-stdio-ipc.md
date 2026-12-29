@@ -13,7 +13,11 @@ The current codebase exposes an unauthenticated Express JSON-RPC endpoint bound 
 2. Standardize `rpc_call(method: String, params: Value)` directly between TypeScript and Rust (eliminating `paramsJson` stringification and double parsing) as specified in `docs/architecture/IPC-CONTRACT.md`.
 3. Implement an asynchronous Rust `SidecarManager` multiplexer with a dedicated stdout reader task, `id`-keyed `oneshot` response routing, server-to-client push notifications (`jobs.progress` → Tauri event `crs://rpc-notification`), per-request timeouts, and a graceful `system.shutdown` handshake before process termination.
 4. Reserve `.NET 10` `stdout` exclusively for JSON-RPC frames; route all logs to `stderr`.
-5. Harden the transitional Express dev server (during migration only) to bind strictly to `127.0.0.1` with `Host`/`Origin` validation and a per-boot `X-CRS-Session-Token`.
+5. Keep the Node reference read-only. Any separately authorized transitional HTTP harness must bind strictly to `127.0.0.1` with `Host`/`Origin` validation and a per-boot `X-CRS-Session-Token`.
+
+6. **Handshake and framing (F-028).** Require `system.initialize` first. Negotiate protocol version and frame limit, report backend version, Git status, application data directory, credential backend and capabilities. Reject incompatible versions. Bound bytes during reads in both directions, cap JSON depth at 32 and reject unknown security parameters. Validate IDs before conversion and isolate malformed frames. Never relay raw exception text.
+7. **Dispatch.** The Host admits bounded concurrent tasks without awaiting handlers in the read loop. Reserve capacity for health, cancellation and shutdown. Serialize writes and correlate each response. Keep bootstrap below 2 MiB with summaries only. Fetch details through `jobs.get`, `prs.getDiff` and `intelligence.getProjectGraph`.
+8. **Native interaction (F-033).** Use asynchronous folder selection with a callback and oneshot channel. If a platform requires blocking selection, isolate it on a blocking worker. Verify IPC stays responsive while the picker is open.
 
 ## Consequences
 - **Positive:** Eliminates local network/CSRF/DNS-rebinding attack surface in production; enables non-blocking concurrent UI calls alongside background indexing/reviews; eliminates guaranteed Tauri runtime crashes.

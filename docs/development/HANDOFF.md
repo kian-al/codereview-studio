@@ -1,0 +1,18 @@
+# Engineering handoff
+
+The integration source is origin/develop in kian-al/codereview-studio. Verify `git worktree list`, `git status -sb`, `git log -1 --format='%H %P'` and `git ls-remote origin refs/heads/develop` before resuming. Use the public checkout for integration reads. The original local main has private history and a local README change. Keep it and its backup ref private.
+
+| Worktree | Branch | State |
+| --- | --- | --- |
+| codereview-studio-public | workspace/public-development | Public base `8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764` |
+| codereview-studio-pajamas | feature/pajamas-design-system | Rejected candidate with local remediation edits. Preserve as evidence. |
+| codereview-studio-pajamas-remediation | fix/pajamas-review | Replacement `70188ad1aaeec150728bb402971e85a0315807e2` awaiting review |
+| codereview-studio-governance | docs/engineering-governance | Governance and Gate 0 design work |
+| codereview-studio-community | docs/community-readiness | Community documentation in progress |
+
+## Resume sequence
+
+1. Confirm the reviewed commit and any changes since the [task register](TASK-REGISTER.md) was updated. In a clean, authorized checkout run `npm ci --ignore-scripts --no-audit --no-fund`, `npm ls esbuild --all`, `npm run lint`, `npm test` and `npm run build`. Set CHROME_PATH to an installed browser and run `npm run test:browser`.
+2. Read the independent findings and verify keyboard scrolling, table actions, resize bounds, both themes, narrow layouts and error recovery. Keep local evidence outside published files.
+3. Address review findings and submit the new SHA. Prepare a reviewed PR against develop only after acceptance. No automatic merge.
+4. Review the [Gate 0 verdict](../reviews/gate-0/GATE-0-VERDICT.md) and revised [technical plan](REMEDIATION-ROADMAP.md). Continue independent documentation and test design while awaiting closure. Check [blockers](BLOCKERS.md) before native work.

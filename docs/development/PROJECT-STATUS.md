@@ -52,3 +52,7 @@ No subagent execution tool is available in this runtime. AGENT-01 executed all 7
 ## 5. Immediate Next Step
 
 Hand off all Phase R0–R2 deliverables to **AGENT-02** for independent architecture and security review. Upon AGENT-02 sign-off and availability of a `.NET 10` + `Rust/Tauri 2` + Windows 11 development host, begin **Epic 1** in `docs/development/REMEDIATION-ROADMAP.md`.
+
+## Release program update
+
+The preceding sections preserve the R0–R2 record. Current work uses the public baseline and the [handoff](HANDOFF.md). Gate 0 remains conditional. The original audits remain historical evidence. The public Git baseline now exists. The original bundle measurement and missing Git metadata are historical observations. Architecture corrections are proposed and await independent review. No native package or production release has passed verification.

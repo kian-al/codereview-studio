@@ -8,12 +8,12 @@ This file defines mandatory architecture rules, agent role boundaries, security 
 
 CodeReview Studio is a **Windows-first, local-first native desktop application**:
 
-- **Frontend:** React 19 + TypeScript + Tailwind CSS (`src/`). Preserve the accepted desktop UI design.
-- **Desktop Shell:** Tauri 2 (`src-tauri/`, Rust + WebView2). Private stdio sidecar supervision only; zero listening TCP ports in production.
+- **Frontend:** React 19 + strict TypeScript + Tailwind CSS (`src/`). Preserve the accepted desktop UI design.
+- **Desktop Shell:** Tauri 2 (`src-tauri/`, Rust + platform WebView). Private stdio sidecar supervision only; zero listening TCP ports in production.
 - **Authoritative Backend:** `.NET 10 LTS` C# Lightweight Modular Monolith (`backend/CodeReviewStudio.sln`):
   - `ReviewStudio.Domain` — pure domain entities, value objects, invariants, policies, `Result<T>` (zero external packages).
   - `ReviewStudio.Application` — feature-based vertical slices, lightweight CQRS handlers, explicit infrastructure ports (no generic repository per table, no MediatR).
-  - `ReviewStudio.Infrastructure` — SQLite + FTS5 (WAL, versioned migrations, `IUnitOfWork`), OS Credential Manager (`ICredentialStore`), commit-anchored Git adapter, Tree-sitter parser, SSRF-hardened provider adapters, background job worker.
+  - `ReviewStudio.Infrastructure` — SQLite + FTS5 (WAL, versioned migrations, `ISqliteTransactionScope`), OS Credential Manager (`ICredentialStore`), commit-anchored Git adapter, Tree-sitter parser, SSRF-hardened provider adapters, background job worker.
   - `ReviewStudio.Host` — DI composition root, NDJSON stdio JSON-RPC 2.0 router, startup orphan-job recovery, graceful `system.shutdown`.
 - **Migration Rule:** Keep the legacy Node backend (`server.ts`, `server/*.ts`) strictly as a migration reference until 100% of `docs/architecture/BACKEND-PARITY-MATRIX.md` is verified in `.NET 10` and signed off by **AGENT-02**.
 
@@ -57,5 +57,13 @@ CodeReview Studio is a **Windows-first, local-first native desktop application**
 
 No epic in `docs/development/REMEDIATION-ROADMAP.md` is complete until:
 1. All unit, integration, contract, and `NetArchTest` architecture tests pass.
-2. Every touched finding ID (`F-001..F-020`) has its specified regression test executed and verified.
+2. Every touched finding ID (`F-001..F-034` and subsequent findings) has its specified regression test executed and verified.
 3. **AGENT-02** completes independent review of architecture boundaries, security invariants, and verification evidence.
+
+## 6. Program execution
+
+Start with [the handoff](docs/development/HANDOFF.md), [task register](docs/development/TASK-REGISTER.md) and [blockers](docs/development/BLOCKERS.md). Follow the [agent workflow](docs/governance/AGENT-WORKFLOW.md), [completion criteria](docs/governance/DEFINITION-OF-DONE.md) and [architecture guardrails](docs/governance/ARCHITECTURE-GUARDRAILS.md).
+
+The release target includes Windows, Linux and macOS. Verify the Windows walking skeleton first. Apply the same review requirements to F-021 through F-034 and new findings. Treat the Node service as a migration reference restricted to isolated test fixtures. The approved Pajamas direction includes accessibility and responsive corrections.
+
+Use real specialists where available. AGENT-01 integrates, AGENT-02 independently reviews immutable candidate SHAs. Keep production changes behind the relevant gates. Never self-merge, force-push, publish private history or activate a release without owner authorization.
