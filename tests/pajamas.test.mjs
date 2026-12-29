@@ -91,27 +91,31 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1440, 900], [1920, 108
     ]) {
       const bar = page.getByRole('separator', { name: 'Resize ' + panel + ' panel' });
       const pane = page.locator(selector);
-      const size = async () => {
-        const actual = (await pane.boundingBox()).width;
-        const value = Number(await bar.getAttribute('aria-valuenow'));
-        assert.ok(Math.abs(value - actual) <= 1, panel + ' reports ' + value + ' but measures ' + actual);
-        return actual;
-      };
-      if (!await bar.isVisible()) {
-        assert.equal(width, 1024, 'Expected a resizable divider at desktop width');
+      await pane.waitFor();
+      if (width === 1024) {
+        assert.equal(await bar.isVisible(), false, 'Compact layout must be static');
         continue;
       }
+      // Sample geometry and ARIA in one animation frame after React commits.
+      const size = async (before = 0, sign = 1) => {
+        await bar.waitFor();
+        const result = await page.waitForFunction(({ selector, label, before, sign }) => {
+          const pane = document.querySelector(selector);
+          const divider = document.querySelector('[role="separator"][aria-label="' + label + '"]');
+          if (!pane || !divider) return false;
+          const actual = pane.getBoundingClientRect().width;
+          const value = Number(divider.getAttribute('aria-valuenow'));
+          return (actual - before) * sign > 1 && Math.abs(actual - value) <= 1 && actual;
+        }, { selector, label: 'Resize ' + panel + ' panel', before, sign });
+        return result.jsonValue();
+      };
       const start = await size();
-      if (await bar.getAttribute('aria-disabled') === 'true') continue;
       const max = Number(await bar.getAttribute('aria-valuemax'));
       const min = Number(await bar.getAttribute('aria-valuemin'));
       assert.ok(max > min);
       const sign = max - start > 2 ? 1 : -1;
       await bar.press(sign * direction > 0 ? 'ArrowRight' : 'ArrowLeft');
-      await page.waitForFunction(({ selector, start }) =>
-        Math.abs(document.querySelector(selector).getBoundingClientRect().width - start) > 1, { selector, start });
-      const moved = await size();
-      assert.ok((moved - start) * sign > 0, 'Keyboard resize had no effect');
+      const moved = await size(start, sign);
       const box = await bar.boundingBox();
       const x = box.x + box.width / 2;
       const y = box.y + box.height / 2;
@@ -119,22 +123,26 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1440, 900], [1920, 108
       await page.mouse.down();
       await page.mouse.move(x - sign * direction * 24, y, { steps: 4 });
       await page.mouse.up();
-      await page.waitForFunction(({ selector, moved }) =>
-        Math.abs(document.querySelector(selector).getBoundingClientRect().width - moved) > 1, { selector, moved });
-      assert.ok((moved - await size()) * sign > 0, 'Pointer resize had no effect');
+      await size(moved, -sign);
       await page.getByLabel('Hide ' + panel + ' panel').click();
-      assert.equal(await pane.count(), 0);
+      await pane.waitFor({ state: 'detached' });
       await page.getByLabel('Show ' + panel + ' panel').click();
-      if (await bar.isVisible()) await size();
+      await size();
     }
     for (const [hidden, other] of [['inspector', 'file tree'], ['file tree', 'inspector']]) {
       await page.getByLabel('Hide ' + hidden + ' panel').click();
       const bar = page.getByRole('separator', { name: 'Resize ' + other + ' panel' });
-      await bar.press('Home');
-      assert.equal(await bar.getAttribute('aria-valuenow'), await bar.getAttribute('aria-valuemin'));
-      await bar.press('End');
-      assert.equal(await bar.getAttribute('aria-valuenow'), await bar.getAttribute('aria-valuemax'));
+      const hiddenPane = page.locator(hidden === 'inspector' ? '.review-inspector' : '.review-files');
+      await hiddenPane.waitFor({ state: 'detached' });
+      for (const [key, bound] of [['Home', 'aria-valuemin'], ['End', 'aria-valuemax']]) {
+        await bar.press(key);
+        await page.waitForFunction(({ label, bound }) => {
+          const bar = document.querySelector('[role="separator"][aria-label="' + label + '"]');
+          return bar?.hasAttribute(bound) && bar.getAttribute('aria-valuenow') === bar.getAttribute(bound);
+        }, { label: 'Resize ' + other + ' panel', bound });
+      }
       await page.getByLabel('Show ' + hidden + ' panel').click();
+      await hiddenPane.waitFor();
     }
   });
 }

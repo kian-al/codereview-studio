@@ -29,15 +29,7 @@ export async function rpcCall<T = unknown>(
   const id = nextRpcId++;
 
   if (isTauriRuntime() && window.__TAURI_INTERNALS__) {
-    const raw = await window.__TAURI_INTERNALS__.invoke<string>('rpc_call', {
-      method,
-      paramsJson: JSON.stringify(params),
-    });
-    const parsed = JSON.parse(raw) as { result?: T; error?: { code: number; message: string } };
-    if (parsed.error) {
-      throw new Error(parsed.error.message || `RPC error ${parsed.error.code}`);
-    }
-    return parsed.result as T;
+    return window.__TAURI_INTERNALS__.invoke<T>('rpc_call', { method, params });
   }
 
   const response = await fetch('/api/rpc', {
