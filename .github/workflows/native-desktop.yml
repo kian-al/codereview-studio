@@ -1,0 +1,123 @@
+name: Native desktop verification
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            rid: win-x64
+            triple: x86_64-pc-windows-msvc
+            suffix: .exe
+          - os: ubuntu-24.04
+            rid: linux-x64
+            triple: x86_64-unknown-linux-gnu
+            suffix: ''
+          - os: macos-15
+            rid: osx-arm64
+            triple: aarch64-apple-darwin
+            suffix: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      RUSTUP_TOOLCHAIN: 1.94.0
+      RID: ${{ matrix.rid }}
+      TRIPLE: ${{ matrix.triple }}
+      EXT: ${{ matrix.suffix }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.11.1'
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '10.0.401'
+      - name: Install Linux WebKit and Tauri prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Verify native toolchains
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy
+          rustc -vV | grep -Fx "host: $TRIPLE"
+          cargo --version
+          dotnet --list-sdks | grep '^10\.0\.401 '
+          dotnet new globaljson --sdk-version 10.0.401 --roll-forward disable
+          test "$(dotnet --version)" = 10.0.401
+          test -f backend/src/ReviewStudio.Host/ReviewStudio.Host.csproj
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run lint -- --strict
+          npm run build
+      - name: Build and test real .NET host
+        run: |
+          dotnet build backend/src/ReviewStudio.Host -c Release
+          dotnet test backend/tests/ReviewStudio.Host.Tests -c Release --logger trx --results-directory "$GITHUB_WORKSPACE/evidence"
+          dotnet publish backend/src/ReviewStudio.Host -c Release -r "$RID" --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+          mkdir -p src-tauri/binaries
+          cp "publish/codereview-backend$EXT" "src-tauri/binaries/codereview-backend-$TRIPLE$EXT"
+      - name: Check Rust and compile production WebView
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --no-bundle
+          test -f "src-tauri/target/release/codereview-studio-desktop$EXT"
+          test -f "src-tauri/target/release/codereview-backend$EXT"
+          cp src-tauri/Cargo.lock evidence/
+      - name: Check actual Windows WebView and SQLite restart
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Resolve-Path src-tauri/target/release/codereview-studio-desktop.exe
+          function Test-DesktopLaunch {
+            $app = Start-Process -FilePath $exe -PassThru
+            try {
+              $deadline = [DateTime]::UtcNow.AddSeconds(75)
+              do {
+                Start-Sleep -Milliseconds 250
+                $app.Refresh()
+                if ($app.HasExited) { throw 'Desktop exited before validation' }
+                if ($app.MainWindowTitle -match '^CRS verified ([1-9][0-9]*)$') {
+                  $count = [long]$Matches[1]
+                  $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($app.Id) AND Name = 'codereview-backend.exe'")
+                  if ($children.Count -ne 1) { throw 'Expected one supervised host' }
+                  $child = Get-Process -Id $children[0].ProcessId
+                  if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000) -or $app.ExitCode -ne 0) { throw 'Shutdown failed' }
+                  if (!$child.WaitForExit(5000) -or $child.ExitCode -ne 0) { throw 'Sidecar shutdown failed' }
+                  return $count
+                }
+              } while ([DateTime]::UtcNow -lt $deadline)
+              throw 'No React health confirmation'
+            } finally {
+              if (!$app.HasExited) { $app.Kill($true) }
+            }
+          }
+          $before = Test-DesktopLaunch
+          $after = Test-DesktopLaunch
+          if ($after -ne ($before + 1)) { throw 'SQLite launch counter did not persist' }
+          "Launch counts $before and $after" | Set-Content evidence/windows-smoke.txt
+      - name: Report failed verification
+        if: failure()
+        run: echo "::error::Native validation failed on $RID. Inspect the first failed step."
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-evidence-${{ matrix.rid }}
+          path: evidence/
+          retention-days: 7
+          if-no-files-found: warn
