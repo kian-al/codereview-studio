@@ -65,10 +65,10 @@ test('folder chooser uses the native command only and masks errors', async t => 
   for (reply of [null, '/tmp/project', 'C:\\Users\\fixture\\project']) {
     assert.equal(await pickNativeFolder(), reply);
   }
-  for (reply of [undefined, '../relative', '/tmp/\0bad', {}, new Error('private-path')]) {
+  for (reply of ['\\\\server\\share', '//server/share', '/tmp/../other', 'C:\\repo\\..\\else', 'C:\\repo:stream', undefined, '../relative', '/tmp/\0bad', {}, new Error('private-path')]) {
     await assert.rejects(pickNativeFolder(), { message: 'Native folder selection failed.' });
   }
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 13);
   for (const args of calls) assert.deepEqual(args, ['pick_repository_folder']);
   assert.equal(request.mock.callCount(), 0);
 });
