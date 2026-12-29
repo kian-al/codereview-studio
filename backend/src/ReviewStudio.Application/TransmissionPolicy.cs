@@ -23,18 +23,26 @@ public sealed class TransmissionPolicy(IConsentLedger ledger, TimeProvider clock
     }
 
     // This is a per-attempt decision, never a reusable authorization token.
-    // The calling worker must submit only minimized and redacted material.
+    // The worker still owns context selection and provider-specific redaction.
     public bool TryDispatch(Guid project, Endpoint endpoint, bool localOnlyMemory,
-        ReadOnlyMemory<char> redactedDiff, ReadOnlyMemory<char> redactedMemory,
+        ReadOnlyMemory<char> diff, ReadOnlyMemory<char> memory,
         Action<Endpoint, ReadOnlyMemory<char>, ReadOnlyMemory<char>> send)
     {
-        if (project == Guid.Empty || redactedDiff.IsEmpty) return false;
+        if (project == Guid.Empty || diff.IsEmpty) return false;
         lock (DispatchGate)
         {
             if (grantLifetime <= TimeSpan.Zero) return false;
             var flags = ledger.Read(project, endpoint, clock.GetUtcNow(), grantLifetime);
             if (!flags.Diff) return false;
-            send(endpoint, redactedDiff, flags.Memory && !localOnlyMemory ? redactedMemory : default);
+            if (diff.Length > SourceScreen.DiffLimit) return false;
+            var allowedMemory = flags.Memory && !localOnlyMemory ? memory : default;
+            if (allowedMemory.Length > SourceScreen.MemoryLimit) return false;
+            var safeDiff = new string(diff.Span);
+            var safeMemory = new string(allowedMemory.Span);
+            if (!SourceScreen.Allows(safeDiff) || !SourceScreen.Allows(safeMemory)) return false;
+            var latest = ledger.Read(project, endpoint, clock.GetUtcNow(), grantLifetime);
+            if (!latest.Diff || (!latest.Memory && safeMemory.Length > 0)) return false;
+            send(endpoint, safeDiff.AsMemory(), safeMemory.AsMemory());
             return true;
         }
     }

@@ -142,5 +142,43 @@ public sealed class ConsentTests : IDisposable
         Assert.False(Attempt());
     }
 
+    [Theory]
+    [InlineData("Authorization: Bearer synthetic-value")]
+    [InlineData("const api_key = 'fixture';")]
+    [InlineData("password = fixture")]
+    [InlineData("https://fixture:example@example.invalid/")]
+    [InlineData("-----BEGIN PRIVATE KEY-----\nfixture\n-----END PRIVATE KEY-----")]
+    [InlineData("fixture\u0000data")]
+    [InlineData("ghp_fixture_only_")]
+    [InlineData("ABCDEFGHIJKLMNOPQRSTUVWXYZ012345")]
+    public void SensitivePayloadNeverReachesCallback(string unsafeText)
+    {
+        Decide(project, true, true);
+        foreach (var inMemory in new[] { false, true })
+        {
+            var allowed = policy.TryDispatch(project, endpoint, false,
+                (inMemory ? "fixture" : unsafeText).AsMemory(),
+                (inMemory ? unsafeText : "memory").AsMemory(), (_, _, _) => sent.Add("unexpected"));
+            Assert.False(allowed);
+        }
+        Assert.Empty(sent);
+    }
+
+    [Fact]
+    public void MinimizeBeforeScreeningAndCopyApprovedSource()
+    {
+        Decide(project, true, false);
+        var source = "fixture".ToCharArray();
+        Assert.True(policy.TryDispatch(project, endpoint, false, source, "password = fixture".AsMemory(),
+            (_, diff, memory) => {
+                source[0] = 'x';
+                Assert.Equal("fixture", diff.ToString());
+                Assert.True(memory.IsEmpty);
+            }));
+        Assert.False(policy.TryDispatch(project, endpoint, false, new char[131073], default,
+            (_, _, _) => sent.Add("unexpected")));
+        Assert.Empty(sent);
+    }
+
     public void Dispose() => db.Dispose();
 }
