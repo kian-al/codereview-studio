@@ -1,10 +1,13 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::io;
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::{mpsc, oneshot};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::process::{ChildStdin, Command};
 use tokio::sync::{watch, Mutex, Semaphore};
 use tokio::time::{timeout, Duration};
 
@@ -13,7 +16,7 @@ const INVALID: Fault = Fault::new(-32603, "Invalid backend response");
 const EXIT: Fault = Fault::new(-32099, "Sidecar unavailable");
 const TIMEOUT: Fault = Fault::new(-32098, "Sidecar timeout");
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Clone, Copy)]
 pub struct Fault {
     code: i64,
     message: &'static str,
@@ -57,44 +60,38 @@ impl Supervisor {
         })
     }
 
-    // These two short probes never submit long-running waits. A cancelled
-    // transaction owns its child until validation, so dropping the future
-    // kills the process and discards any potentially stale reply.
     pub async fn probe(&self, method: &str) -> Result<Value, Fault> {
-        let mut stop = self.stopping.subscribe();
-        if *stop.borrow() {
-            return Err(EXIT);
-        }
         let _permit = self.admission.try_acquire()
             .map_err(|_| Fault::new(-32003, "Sidecar busy"))?;
         let transaction = async {
-            // Cancel queued callers only. Preserve an active transaction so
-            // shutdown must still obtain its correlated checkpoint response.
-            let mut slot = tokio::select! {
-                biased;
-                _ = stop.changed() => return Err(EXIT),
-                guard = self.session.lock() => guard,
-            };
-            let mut session = match slot.take() {
-                Some(mut old) if old.child.id().is_some() => {
-                    if old.child.try_wait()?.is_none() {
-                        old
-                    } else {
-                        self.start().await?
+            let ticket = {
+                let mut slot = self.session.lock().await;
+                if *self.stopping.borrow() {
+                    return Err(EXIT);
+                }
+                if slot.as_ref().is_some_and(Session::closed) {
+                    if let Some(mut old) = slot.take() {
+                        let _ = (&mut old.worker).await;
                     }
                 }
-                _ => self.start().await?,
+                if slot.is_none() {
+                    *slot = Some(self.start().await?);
+                }
+                if *self.stopping.borrow() {
+                    return Err(EXIT);
+                }
+                slot.as_ref().ok_or(EXIT)?.request(method, json!({}))?
             };
-            let raw = session.call(method, json!({})).await?;
-            let (count, result) = validate_probe(method, raw)?;
-            if session.launch.is_some_and(|prior| prior != count) {
-                return Err(INVALID);
+            // No session lock held across the correlated round trip.
+            let mux = ticket.mux.clone();
+            let raw = ticket.receive().await?;
+            match mux.record(method, raw) {
+                Ok(value) => Ok(value),
+                Err(fault) => {
+                    mux.close(INVALID);
+                    Err(fault)
+                }
             }
-            session.launch = Some(count);
-            session.health_checked |= method == "system.health";
-            session.storage_checked |= method == "storage.status";
-            *slot = Some(session);
-            Ok(result)
         };
         timeout(Duration::from_secs(30), transaction).await.map_err(|_| TIMEOUT)?
     }
@@ -111,34 +108,46 @@ impl Supervisor {
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()?;
-        let mut session = Session {
-            input: child.stdin.take().ok_or(EXIT)?,
-            output: BufReader::new(child.stdout.take().ok_or(EXIT)?),
-            child,
-            id: 0,
-            launch: None,
-            health_checked: false,
-            storage_checked: false,
-            limit: MAX,
-        };
-        let hello = session.call("system.initialize", json!({
+        let input = child.stdin.take().ok_or(EXIT)?;
+        let output = BufReader::new(child.stdout.take().ok_or(EXIT)?);
+        let (tx, rx) = mpsc::channel(5);
+        let mux = Arc::new(Mux::default());
+        let worker_mux = mux.clone();
+        let worker = tokio::spawn(async move {
+            let mut abort = worker_mux.abort.subscribe();
+            let outcome = tokio::select! {
+                biased;
+                _ = abort.wait_for(|stop| *stop) => Err(EXIT),
+                result = read_loop(output, &worker_mux) => result,
+                result = write_loop(input, rx) => result,
+            };
+            worker_mux.close(outcome.err().unwrap_or(EXIT));
+            outcome?;
+            if !child.wait().await?.success() {
+                return Err(EXIT);
+            }
+            Ok(())
+        });
+        let session = Session { mux, tx, worker };
+        let hello = session.request("system.initialize", json!({
             "protocolVersion": "1.0",
             "clientVersion": env!("CARGO_PKG_VERSION"),
             "maxFrameBytes": MAX
-        })).await?;
+        }))?.receive().await?;
         let limit = hello["maxFrameBytes"].as_u64().ok_or(INVALID)?;
         if hello["protocolVersion"] != "1.0" || !(4096..=MAX as u64).contains(&limit) {
+            session.mux.close(INVALID);
             return Err(INVALID);
         }
-        session.limit = limit as usize;
+        session.mux.state.lock().unwrap().limit = limit as usize;
         Ok(session)
     }
 
     pub async fn matches_launch(&self, count: u32) -> bool {
-        let mut slot = self.session.lock().await;
-        slot.as_mut().is_some_and(|s| {
-            s.health_checked && s.storage_checked && s.launch == Some(u64::from(count))
-                && matches!(s.child.try_wait(), Ok(None))
+        let slot = self.session.lock().await;
+        slot.as_ref().is_some_and(|session| {
+            let s = session.mux.state.lock().unwrap();
+            !s.closed && s.health_checked && s.storage_checked && s.launch == Some(u64::from(count))
         })
     }
 
@@ -146,54 +155,189 @@ impl Supervisor {
         self.stopping.send_replace(true);
         timeout(Duration::from_secs(3), async {
             if let Some(mut session) = self.session.lock().await.take() {
-                let ack = session.call("system.shutdown", json!({})).await?;
+                // Capacity five reserves the last slot for the checkpoint barrier.
+                let ack = session.request("system.shutdown", json!({}))?.receive().await?;
                 if ack["ok"] != true || ack["walCheckpointed"] != true {
+                    session.mux.close(INVALID);
                     return Err(INVALID);
                 }
-                drop(session.input);
-                if !session.child.wait().await?.success() {
-                    return Err(EXIT);
-                }
+                (&mut session.worker).await.map_err(|_| EXIT)??;
             }
             Ok(())
         }).await.map_err(|_| TIMEOUT)?
     }
 }
 
+type Response = Result<Value, Fault>;
+
 struct Session {
-    child: Child,
-    input: ChildStdin,
-    output: BufReader<ChildStdout>,
-    id: u64,
-    launch: Option<u64>,
-    health_checked: bool,
-    storage_checked: bool,
-    limit: usize,
+    mux: Arc<Mux>,
+    tx: mpsc::Sender<Vec<u8>>,
+    worker: tokio::task::JoinHandle<Result<(), Fault>>,
 }
 
 impl Session {
-    async fn call(&mut self, method: &str, params: Value) -> Result<Value, Fault> {
-        self.id = self.id.checked_add(1).ok_or(INVALID)?;
-        let mut frame = serde_json::to_vec(&json!({
-            "jsonrpc": "2.0", "id": self.id, "method": method, "params": params
-        })).map_err(|_| INVALID)?;
-        if frame.len() > self.limit {
-            return Err(INVALID);
-        }
-        frame.push(b'\n');
-        self.input.write_all(&frame).await?;
-        self.input.flush().await?;
-        frame.clear();
-        let size = (&mut self.output).take(self.limit as u64 + 1)
-            .read_until(b'\n', &mut frame).await?;
-        if size == 0 {
-            return Err(EXIT);
-        }
-        decode(&frame, self.id)
+    fn closed(&self) -> bool {
+        self.worker.is_finished() || self.mux.state.lock().unwrap().closed
+    }
+
+    fn request(&self, method: &str, params: Value) -> Result<Ticket, Fault> {
+        self.mux.request(&self.tx, method, params)
     }
 }
 
-fn decode(frame: &[u8], id: u64) -> Result<Value, Fault> {
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.mux.close(EXIT);
+        self.worker.abort();
+    }
+}
+
+struct Ticket {
+    mux: Arc<Mux>,
+    id: u64,
+    rx: oneshot::Receiver<Response>,
+}
+
+impl Ticket {
+    async fn receive(mut self) -> Response {
+        (&mut self.rx).await.map_err(|_| EXIT)?
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        // A dropped request may already be on the wire. Retire this generation
+        // rather than accepting a late response as belonging to another call.
+        let pending = self.mux.state.lock().unwrap().pending.contains_key(&self.id);
+        if pending {
+            self.mux.close(EXIT);
+        }
+    }
+}
+
+struct Mux {
+    state: std::sync::Mutex<Routing>,
+    abort: watch::Sender<bool>,
+}
+
+impl Default for Mux {
+    fn default() -> Self {
+        Self {
+            state: std::sync::Mutex::new(Routing { limit: MAX, ..Routing::default() }),
+            abort: watch::channel(false).0,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Routing {
+    next: u64,
+    pending: HashMap<u64, oneshot::Sender<Response>>,
+    closed: bool,
+    shutdown: Option<u64>,
+    limit: usize,
+    launch: Option<u64>,
+    health_checked: bool,
+    storage_checked: bool,
+}
+
+impl Mux {
+    fn close(&self, fault: Fault) {
+        let mut state = self.state.lock().unwrap();
+        state.closed = true;
+        for (_, tx) in state.pending.drain() {
+            let _ = tx.send(Err(fault));
+        }
+        self.abort.send_replace(true);
+    }
+
+    fn record(&self, method: &str, raw: Value) -> Response {
+        let (count, value) = validate_probe(method, raw)?;
+        let mut state = self.state.lock().unwrap();
+        if state.closed || state.launch.is_some_and(|prior| prior != count) {
+            return Err(INVALID);
+        }
+        state.launch = Some(count);
+        state.health_checked |= method == "system.health";
+        state.storage_checked |= method == "storage.status";
+        Ok(value)
+    }
+
+    fn request(self: &Arc<Self>, writer: &mpsc::Sender<Vec<u8>>, method: &str, params: Value)
+        -> Result<Ticket, Fault>
+    {
+        let mut state = self.state.lock().unwrap();
+        if state.closed || state.shutdown.is_some() {
+            return Err(EXIT);
+        }
+        let shutdown = method == "system.shutdown";
+        if !shutdown && state.pending.len() >= 4 {
+            return Err(Fault::new(-32003, "Sidecar busy"));
+        }
+        let id = state.next.checked_add(1).ok_or(INVALID)?;
+        let mut frame = serde_json::to_vec(&json!({
+            "jsonrpc": "2.0", "id": id, "method": method, "params": params
+        })).map_err(|_| INVALID)?;
+        if frame.len() > state.limit {
+            return Err(INVALID);
+        }
+        frame.push(b'\n');
+        let (tx, rx) = oneshot::channel();
+        writer.try_send(frame).map_err(|_| EXIT)?;
+        state.next = id;
+        state.pending.insert(id, tx);
+        if shutdown {
+            state.shutdown = Some(id);
+        }
+        Ok(Ticket { mux: self.clone(), id, rx })
+    }
+
+    fn route(&self, frame: &[u8]) -> Result<bool, Fault> {
+        let (id, reply) = parse(frame)?;
+        let mut state = self.state.lock().unwrap();
+        let tx = state.pending.remove(&id).ok_or(INVALID)?;
+        let _ = tx.send(reply);
+        Ok(state.shutdown == Some(id))
+    }
+}
+
+async fn write_loop(mut input: ChildStdin, mut frames: mpsc::Receiver<Vec<u8>>) -> Result<(), Fault> {
+    while let Some(frame) = frames.recv().await {
+        input.write_all(&frame).await?;
+        input.flush().await?;
+    }
+    Err(EXIT)
+}
+
+async fn read_loop<R: tokio::io::AsyncBufRead + Unpin>(mut output: R, mux: &Mux) -> Result<(), Fault> {
+    let mut frame = Vec::new();
+    loop {
+        frame.clear();
+        let limit = mux.state.lock().unwrap().limit;
+        let size = (&mut output).take(limit as u64 + 1).read_until(b'\n', &mut frame).await?;
+        if size == 0 {
+            return Err(EXIT);
+        }
+        if size > mux.state.lock().unwrap().limit + 1 {
+            return Err(INVALID);
+        }
+        if mux.route(&frame)? {
+            return Ok(());
+        }
+    }
+}
+
+#[cfg(test)]
+fn decode(frame: &[u8], id: u64) -> Response {
+    let (actual, result) = parse(frame)?;
+    if actual != id {
+        return Err(INVALID);
+    }
+    result
+}
+
+fn parse(frame: &[u8]) -> Result<(u64, Response), Fault> {
     let line = frame.strip_suffix(b"\n").ok_or(INVALID)?;
     if line.contains(&b'\r') || line.contains(&b'\n') {
         return Err(INVALID);
@@ -215,15 +359,15 @@ fn decode(frame: &[u8], id: u64) -> Result<Value, Fault> {
     }
 
     let reply: Reply = serde_json::from_slice(line).map_err(|_| INVALID)?;
-    if reply.jsonrpc != "2.0" || reply.id != id || id == 0 {
+    if reply.jsonrpc != "2.0" || reply.id == 0 {
         return Err(INVALID);
     }
     match (reply.result, reply.error) {
-        (Some(value), None) => Ok(value),
+        (Some(value), None) => Ok((reply.id, Ok(value))),
         (None, Some(error)) => {
             let code = error["code"].as_i64().ok_or(INVALID)?;
             error["message"].as_str().ok_or(INVALID)?;
-            Err(Fault::new(code, "Backend rejected request"))
+            Ok((reply.id, Err(Fault::new(code, "Backend rejected request"))))
         }
         _ => Err(INVALID),
     }
@@ -254,6 +398,46 @@ fn validate_probe(method: &str, raw: Value) -> Result<(u64, Value), Fault> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn reversed_replies_and_shutdown_reservation() {
+        let mux = Arc::new(Mux::default());
+        let (writer, _frames) = mpsc::channel(5);
+        let mut tickets = Vec::new();
+        for _ in 0..4 {
+            tickets.push(mux.request(&writer, "system.health", json!({})).unwrap());
+        }
+        assert!(mux.request(&writer, "system.health", json!({})).is_err());
+        let shutdown = mux.request(&writer, "system.shutdown", json!({})).unwrap();
+        for id in (1..=4).rev() {
+            let frame = format!("{}\n", json!({"jsonrpc":"2.0","id":id,"result":id}));
+            assert!(!mux.route(frame.as_bytes()).unwrap());
+        }
+        for (index, ticket) in tickets.into_iter().enumerate() {
+            assert_eq!(ticket.receive().await.unwrap(), json!(index + 1));
+        }
+        assert!(mux.route(b"{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":true}\n").unwrap());
+        assert_eq!(shutdown.receive().await.unwrap(), json!(true));
+    }
+
+    #[tokio::test]
+    async fn abandoned_ticket_retires_generation() {
+        let mux = Arc::new(Mux::default());
+        let (writer, _frames) = mpsc::channel(5);
+        let first = mux.request(&writer, "system.health", json!({})).unwrap();
+        let other = mux.request(&writer, "storage.status", json!({})).unwrap();
+        drop(first);
+        assert_eq!(other.receive().await.unwrap_err().code, EXIT.code);
+        assert!(mux.request(&writer, "system.health", json!({})).is_err());
+    }
+
+    #[tokio::test]
+    async fn unregistered_response_terminates_reader() {
+        let mux = Mux::default();
+        let input = &b"{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":true}\n"[..];
+        assert_eq!(read_loop(input, &mux).await.unwrap_err().code, INVALID.code);
+        assert_eq!(read_loop(tokio::io::empty(), &mux).await.unwrap_err().code, EXIT.code);
+    }
 
     #[test]
     fn enforces_correlation_and_framing() {
