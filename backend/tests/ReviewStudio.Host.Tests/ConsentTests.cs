@@ -20,7 +20,7 @@ public sealed class ConsentTests : IDisposable
             ConsentSchema.Migration;
         cmd.Parameters.AddWithValue("$id", project.ToString("D"));
         cmd.ExecuteNonQuery();
-        policy = new(new SqliteConsentLedger(db), TimeProvider.System);
+        policy = new(new SqliteConsentLedger(db), TimeProvider.System, TimeSpan.FromMinutes(10));
     }
 
     private bool Attempt(bool local = false) => policy.TryDispatch(project, endpoint, local,
@@ -89,6 +89,57 @@ public sealed class ConsentTests : IDisposable
             Assert.False(Attempt());
         }
         Assert.Empty(sent);
+    }
+
+    [Fact]
+    public void ExpiredProjectDecisionNeverFallsBackToGlobal()
+    {
+        Decide(null, true, true);
+        Decide(project, true, true);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE transmission_consents SET granted_at = $old WHERE scope = 'project'";
+        cmd.Parameters.AddWithValue("$old", DateTimeOffset.UtcNow.AddHours(-1).ToString("O"));
+        cmd.ExecuteNonQuery();
+        Assert.False(Attempt());
+        Assert.Empty(sent);
+    }
+
+    [Fact]
+    public void MissingForeignKeyEnforcementBlocksBothReadsAndWrites()
+    {
+        Decide(null, true, true);
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "PRAGMA foreign_keys = OFF";
+        cmd.ExecuteNonQuery();
+        Assert.Throws<InvalidOperationException>(() => Attempt());
+        Assert.Throws<InvalidOperationException>(() => Decide(project, true, false));
+        Assert.Empty(sent);
+    }
+
+    [Fact]
+    public async Task RevocationIsSerializedAgainstDispatchStartAcrossPolicyInstances()
+    {
+        Decide(project, true, true);
+        var other = new TransmissionPolicy(new SqliteConsentLedger(db), TimeProvider.System, TimeSpan.FromMinutes(10));
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var started = new ManualResetEventSlim();
+        var request = Task.Run(() => policy.TryDispatch(project, endpoint, true, "fixture".AsMemory(), default,
+            (_, _, _) => { entered.Set(); Assert.True(release.Wait(TimeSpan.FromSeconds(10))); }));
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+        var revoke = Task.Run(() => {
+            started.Set();
+            other.RecordDecision(project, endpoint, endpoint.Identity, default);
+        });
+        try
+        {
+            Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+            Assert.False(revoke.IsCompleted);
+        }
+        finally { release.Set(); }
+        Assert.True(await request);
+        await revoke;
+        Assert.False(Attempt());
     }
 
     public void Dispose() => db.Dispose();

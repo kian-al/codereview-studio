@@ -10,6 +10,7 @@ public sealed class SqliteConsentLedger(SqliteConnection db) : IConsentLedger
 {
     public void Record(Guid? project, Endpoint endpoint, Permissions flags, DateTimeOffset now)
     {
+        RequireForeignKeys();
         using var tx = db.BeginTransaction();
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
@@ -40,8 +41,17 @@ public sealed class SqliteConsentLedger(SqliteConnection db) : IConsentLedger
         tx.Commit();
     }
 
-    public Permissions Read(Guid project, Endpoint endpoint, DateTimeOffset now)
+    private void RequireForeignKeys()
     {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "PRAGMA foreign_keys";
+        if (cmd.ExecuteScalar() is not 1L)
+            throw new InvalidOperationException("Consent storage requires foreign key enforcement.");
+    }
+
+    public Permissions Read(Guid project, Endpoint endpoint, DateTimeOffset now, TimeSpan lifetime)
+    {
+        RequireForeignKeys();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
             SELECT scope, allow_diff_egress, allow_memory_egress, granted_at, revoked_at
@@ -55,7 +65,7 @@ public sealed class SqliteConsentLedger(SqliteConnection db) : IConsentLedger
         using var row = cmd.ExecuteReader();
         if (!row.Read() || !row.IsDBNull(4) || row.IsDBNull(3)) return default;
         if (!DateTimeOffset.TryParseExact(row.GetString(3), "O", CultureInfo.InvariantCulture,
-            DateTimeStyles.None, out var granted) || granted > now) return default;
+            DateTimeStyles.None, out var granted) || granted > now || now - granted >= lifetime) return default;
         var scope = row.GetString(0);
         var flags = new Permissions(row.GetInt64(1) == 1, row.GetInt64(2) == 1);
         return row.Read() && row.GetString(0) == scope ? default : flags;
