@@ -59,7 +59,7 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
     {
         lock (gate)
         {
-            if (pending.Count >= 4) { Error(id, -32099, "Busy"); return; }
+            if (pending.Count >= 4) { Error(id, -32003, "Busy"); return; }
             var stop = new CancellationTokenSource();
             var connectionString = db.ConnectionString;
             var worker = Task.Run(async () =>

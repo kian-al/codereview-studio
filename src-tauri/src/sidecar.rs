@@ -66,9 +66,15 @@ impl Supervisor {
             return Err(EXIT);
         }
         let _permit = self.admission.try_acquire()
-            .map_err(|_| Fault::new(-32099, "Sidecar busy"))?;
+            .map_err(|_| Fault::new(-32003, "Sidecar busy"))?;
         let transaction = async {
-            let mut slot = self.session.lock().await;
+            // Cancel queued callers only. Preserve an active transaction so
+            // shutdown must still obtain its correlated checkpoint response.
+            let mut slot = tokio::select! {
+                biased;
+                _ = stop.changed() => return Err(EXIT),
+                guard = self.session.lock() => guard,
+            };
             let mut session = match slot.take() {
                 Some(mut old) if old.child.id().is_some() => {
                     if old.child.try_wait()?.is_none() {
@@ -90,13 +96,7 @@ impl Supervisor {
             *slot = Some(session);
             Ok(result)
         };
-        tokio::select! {
-            biased;
-            _ = stop.changed() => Err(EXIT),
-            result = timeout(Duration::from_secs(30), transaction) => {
-                result.map_err(|_| TIMEOUT)?
-            }
-        }
+        timeout(Duration::from_secs(30), transaction).await.map_err(|_| TIMEOUT)?
     }
 
     async fn start(&self) -> Result<Session, Fault> {
@@ -238,7 +238,7 @@ fn validate_probe(method: &str, raw: Value) -> Result<(u64, Value), Fault> {
             let version = raw["sqliteVersion"].as_str().ok_or(INVALID)?;
             let schema = raw["schemaVersion"].as_u64().ok_or(INVALID)?;
             if version.len() > 32 || !(3..=4).contains(&version.split('.').count())
-                || !version.split('.').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                || !version.split('.').all(|part| (1..=4).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit()))
                 || !(1..=i32::MAX as u64).contains(&schema)
             {
                 return Err(INVALID);

@@ -167,7 +167,7 @@ public sealed class SidecarTests : IDisposable
         const string wait = """{"jsonrpc":"2.0","id":9,"method":"storage.status","params":{"minimumLaunchCount":99,"timeoutMs":30000}}""";
         var requests = Enumerable.Range(5, 5).Select(id => wait.Replace(":9,", $":{id},"));
         var replies = await Exchange([Init, .. requests, Stop]);
-        Assert.Equal(-32099, replies[1].GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(-32003, replies[1].GetProperty("error").GetProperty("code").GetInt32());
         Assert.Equal(4, replies[^1].GetProperty("result").GetProperty("cancelledJobs").GetInt32());
         Assert.All(replies[2..6], r => Assert.Equal(-32800, r.GetProperty("error").GetProperty("code").GetInt32()));
     }

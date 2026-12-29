@@ -21,9 +21,9 @@ export async function inspectNativeStorage(): Promise<StorageStatus> {
   const launchCount = readLaunchCount(health);
   if (launchCount !== readLaunchCount(storage) || !storage || typeof storage !== 'object'
     || !('schemaVersion' in storage) || typeof storage.schemaVersion !== 'number'
-    || !Number.isSafeInteger(storage.schemaVersion) || storage.schemaVersion < 0
+    || !Number.isSafeInteger(storage.schemaVersion) || storage.schemaVersion < 1 || storage.schemaVersion > 0x7fffffff
     || !('sqliteVersion' in storage) || typeof storage.sqliteVersion !== 'string'
-    || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(storage.sqliteVersion)) {
+    || !/^\d{1,4}(?:\.\d{1,4}){2,3}$/.test(storage.sqliteVersion)) {
     throw new Error('Inconsistent native storage response');
   }
   return { launchCount, schemaVersion: storage.schemaVersion, sqliteVersion: storage.sqliteVersion };

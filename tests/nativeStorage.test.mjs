@@ -23,6 +23,13 @@ test('native status validates both replies and projects only allowed fields', as
   status.launchCount = 3;
   await assert.rejects(inspectNativeStorage());
   status.launchCount = 2;
+  status.sqliteVersion = '3.50.4.1';
+  assert.equal((await inspectNativeStorage()).sqliteVersion, '3.50.4.1');
+  for (const bad of [0, -1, 0x80000000, 1.5]) {
+    status.schemaVersion = bad;
+    await assert.rejects(inspectNativeStorage());
+  }
+  status.schemaVersion = 1;
   status.sqliteVersion = 'not a version';
   await assert.rejects(inspectNativeStorage());
 });
