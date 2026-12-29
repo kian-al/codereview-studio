@@ -1,5 +1,16 @@
 # Release program
 
+## Current gate sequence
+
+1. Hold the original validation head for the owner's draft. Capture actual runner evidence before changing that head.
+2. Test the separate multiplexed protocol candidate on an authorized Rust and Tauri host. Verify out-of-order replies, crash restart, shutdown barriers, platform storage paths and native folder selection.
+3. Port the tested reference boundaries into the authoritative .NET design with OS credentials and persisted transmission consent. Require independent security review and Windows Gate 2.5 before dependent feature work.
+4. Continue contract parity, trusted Git indexing, provider adapters and installed application tests only as dependencies clear.
+
+See [exact candidate evidence](GATE-EVIDENCE.md) for reproduction and limitations. Earlier records below are historical.
+
+---
+
 Use the [remediation roadmap](REMEDIATION-ROADMAP.md) for detailed stories and technical gates. Independent work may proceed in parallel when dependencies are satisfied. Security and testing accompany every phase.
 
 | Phase | Package | Acceptance and dependencies |

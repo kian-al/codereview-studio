@@ -1,5 +1,16 @@
 # Active blockers
 
+## Current blockers and owners
+
+- Owner must create the draft on 58592ea. No failed step can be identified without a run.
+- AGENT-TAURI needs authorized runners with Rust, Cargo and Tauri. Local Windows execution is unavailable. Preserve Group Policy and limit local installs due to low free space.
+- AGENT-DOTNET must prove OS secret storage, migration, consent and immutable repository handling. The Node fixes cannot satisfy these gates.
+- AGENT-02 must review exact follow-up commits and execution evidence before integration. Reference hardening and hosted-test eligibility are the only new approvals.
+
+See [exact candidate evidence](GATE-EVIDENCE.md) for reproduction and limitations. Earlier records below are historical.
+
+---
+
 > **Recovery checkpoint** — [Current status, blockers and next tasks](INTEGRATION-VALIDATION.md) supersede earlier states below. The [draft PR pack](PR-DELIVERY-PACK.md) lists the published heads. Native desktop execution and security acceptance remain blocked.
 
 - The rejected Pajamas SHA must stay local. The replacement needs independent approval before delivery. Any further code change requires review of the new SHA.

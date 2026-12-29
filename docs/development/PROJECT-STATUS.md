@@ -1,5 +1,13 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+## Current checkpoint
+
+No matching native PR or hosted jobs were available. The remote verification head remains unchanged. The separate native branch adds typed SQLite diagnostics and request multiplexing. Seven real .NET process tests, three simulated client tests, strict checking and the frontend build passed locally. The Rust and WebView paths remain unverified. All ten offline reference security tests passed. Neither Epic 1 nor production security is approved.
+
+See [exact candidate evidence](GATE-EVIDENCE.md) for reproduction and limitations. Earlier records below are historical.
+
+---
+
 > **Recovery checkpoint** — [Current status, blockers and next tasks](INTEGRATION-VALIDATION.md) supersede earlier states below. The [draft PR pack](PR-DELIVERY-PACK.md) lists the published heads. Native desktop execution and security acceptance remain blocked.
 
 **Updated:** 2026-12-28  

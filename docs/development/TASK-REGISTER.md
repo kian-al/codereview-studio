@@ -1,5 +1,18 @@
 # Task register
 
+## Current work packages
+
+| Package | Owner | Acceptance and status |
+| --- | --- | --- |
+| Hosted verification | Owner and AGENT-01 | Awaiting draft on 58592ea. Verify head and preserve each job's evidence. |
+| Reference boundaries | Security reviewer | 0648b27 reviewed. Ten checks passed. Native policy parity pending. |
+| Native protocol | Desktop and backend specialists | af66c90 reviewed for isolated testing. Rust execution and installed smoke tests outstanding. |
+| Production security | Backend and AGENT-02 | Require credential lifecycle, DNS, consent, trusted revision and filesystem tests on authoritative adapters. |
+
+See [exact candidate evidence](GATE-EVIDENCE.md) for reproduction and limitations. Earlier records below are historical.
+
+---
+
 > **Recovery checkpoint** — [Current status, blockers and next tasks](INTEGRATION-VALIDATION.md) supersede earlier states below. The [draft PR pack](PR-DELIVERY-PACK.md) lists the published heads. Native desktop execution and security acceptance remain blocked.
 
 Public integration base `8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764`. Rejected redesign `f774976545aa176364085761ee03e6bdbe1f30b0` remains private to local development. The replacement commit is a direct child of the public base.

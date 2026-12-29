@@ -1,5 +1,13 @@
 # Engineering handoff
 
+## Next session
+
+Use crs-protocol, crs-boundaries and crs-gates beside the public worktree. Check git worktree list, status and HEAD in each. Compare the public PR head with 58592ea49f4da653148fec7fd0d7069d303bc0ac. Keep the two newer candidates local until delivery is authorized. Reinstall generated dependencies using the correct branch lockfile. No job monitoring continues outside an active session.
+
+See [exact candidate evidence](GATE-EVIDENCE.md) for reproduction and limitations. Earlier records below are historical.
+
+---
+
 > **Recovery checkpoint** — [Current status, blockers and next tasks](INTEGRATION-VALIDATION.md) supersede earlier states below. The [draft PR pack](PR-DELIVERY-PACK.md) lists the published heads. Native desktop execution and security acceptance remain blocked.
 
 The integration source is origin/develop in kian-al/codereview-studio. Verify `git worktree list`, `git status -sb`, `git log -1 --format='%H %P'` and `git ls-remote origin refs/heads/develop` before resuming. Use the public checkout for integration reads. The original local main has private history and a local README change. Keep it and its backup ref private.
