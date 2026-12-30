@@ -3,7 +3,7 @@ import { FolderPlus } from 'lucide-react';
 import { Button, EmptyState, GitHostBadge, Modal } from '../../components/ui/Primitives';
 import { inspectNativeStorage } from '../../services/nativeStorage';
 import {
-  inspectRepository, listRepositories, pickNativeFolder, registerRepository, signalStorageReady,
+  discardRepositorySelection, inspectRepository, listRepositories, pickNativeFolder, registerRepository, signalStorageReady,
   type RegisteredProject, type RepositoryPreview,
 } from '../../services/rpcClient';
 import { ProjectsHeader } from './ProjectsHeader';
@@ -15,6 +15,7 @@ export default function NativeProjectsView() {
   const [selectedId, select] = useState('');
   const [pending, setPending] = useState<Pending>();
   const [description, describe] = useState('');
+  const [cancelFailed, setCancelFailed] = useState(false);
   const [busy, setBusy] = useState(true);
   const [status, report] = useState('Loading local projects…');
   const [launch, setLaunch] = useState<number>();
@@ -64,13 +65,14 @@ export default function NativeProjectsView() {
   }
 
   async function save() {
-    if (!pending || busy) return;
+    if (!pending || busy || cancelFailed) return;
     setBusy(true);
     try {
       const saved = await registerRepository(pending.repoPath, pending.headSha, description.trim());
       setProjects(rows => [saved, ...rows.filter(p => p.projectId !== saved.projectId)]);
       select(saved.projectId);
-      report('Project saved locally.');
+      report(projects.some(p => p.projectId === saved.projectId)
+        ? 'Project settings and commit updated locally.' : 'Project saved locally.');
     } catch {
       report('Could not confirm the import. Reopen Projects to check for changes and select the repository again.');
     } finally {
@@ -79,10 +81,20 @@ export default function NativeProjectsView() {
     }
   }
 
-  function cancel() {
-    if (busy) return;
-    setPending(undefined);
-    report('Import cancelled.');
+  async function cancel() {
+    if (!pending || busy) return;
+    setBusy(true);
+    try {
+      await discardRepositorySelection();
+      setCancelFailed(false);
+      setPending(undefined);
+      describe('');
+      report('Import cancelled.');
+    } catch {
+      setCancelFailed(true);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return <main className="h-dvh flex flex-col overflow-y-auto bg-[var(--crs-bg)] text-[var(--crs-text-primary)]">
@@ -123,12 +135,13 @@ export default function NativeProjectsView() {
         <code data-testid="pending-sha" className="break-all text-xs">{pending?.headSha}</code>
         <label className="block">Description (optional)
           <input data-testid="project-description" className="block mt-1 p-2 w-full rounded border border-[var(--crs-border-strong)]"
-            value={description} maxLength={256} disabled={busy} onChange={e => describe(e.target.value)} />
+            value={description} maxLength={256} disabled={busy || cancelFailed} onChange={e => describe(e.target.value)} />
         </label>
+        {cancelFailed && <p role="alert">Unable to clear the folder selection. Retry Cancel or quit the app.</p>}
         <p>Importing again replaces the saved commit and description for this repository. No source files are uploaded.</p>
         <div className="flex justify-end gap-2">
           <Button data-testid="cancel-import" onClick={cancel} disabled={busy}>Cancel</Button>
-          <Button data-testid="confirm-import" variant="primary" onClick={save} disabled={busy}>Confirm import</Button>
+          <Button data-testid="confirm-import" variant="primary" onClick={save} disabled={busy || cancelFailed}>Confirm import</Button>
         </div>
       </div>
     </Modal>

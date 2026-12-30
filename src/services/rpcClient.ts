@@ -129,3 +129,9 @@ export async function listRepositories(): Promise<RegisteredProject[]> {
     || !Array.isArray(result.projects) || !result.projects.every(validProject)) throw new Error('Invalid project list');
   return result.projects;
 }
+
+export async function discardRepositorySelection(): Promise<void> {
+  const bridge = window.__TAURI_INTERNALS__;
+  if (!bridge) throw new Error('Native runtime required');
+  await bridge.invoke<void>('discard_repository_selection', {});
+}

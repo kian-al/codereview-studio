@@ -289,7 +289,7 @@ export function DialogSurface({ label, onClose, children, className }: {
     <dialog
       ref={ref}
       aria-label={label}
-      onCancel={onClose}
+      onCancel={event => { event.preventDefault(); onClose(); }}
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return;
         const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
