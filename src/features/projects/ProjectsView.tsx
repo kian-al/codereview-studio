@@ -17,9 +17,10 @@ import {
   EmptyState,
   GitHostBadge,
   Modal,
-  PageHeader,
   ProgressBar,
 } from '../../components/ui/Primitives';
+
+import { ProjectsHeader } from './ProjectsHeader';
 
 export const ProjectsView: React.FC = () => {
   const {
@@ -146,34 +147,28 @@ export const ProjectsView: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col bg-[var(--crs-bg)] overflow-hidden">
-      {/* Pajamas Page Header */}
-      <div className="px-6 py-4 bg-[var(--crs-surface)] border-b border-[var(--crs-border)] shrink-0">
-        <PageHeader
-          breadcrumbs={['Workspace', 'Projects']}
-          title="Projects"
-          subtitle="Manage connected GitHub, GitLab, and local Git repositories, target branches, and SQLite index state."
-          bordered={false}
-          actions={
-            <>
-              {workspaceMode === 'live' && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!!indexingSimulation}
-                  onClick={() => void handleCreateFixture()}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${indexingSimulation ? 'animate-spin' : ''}`} />
-                  <span>Create Local Fixture Repo</span>
-                </Button>
-              )}
-              <Button variant="primary" size="sm" onClick={() => setAddModalOpen(true)}>
-                <FolderPlus className="w-3.5 h-3.5" />
-                <span>{workspaceMode === 'live' ? 'Import Local Repo' : 'Add Project'}</span>
+      <ProjectsHeader
+        subtitle="Manage connected GitHub, GitLab, and local Git repositories, target branches, and SQLite index state."
+        actions={
+          <>
+            {workspaceMode === 'live' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!!indexingSimulation}
+                onClick={() => void handleCreateFixture()}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${indexingSimulation ? 'animate-spin' : ''}`} />
+                <span>Create Local Fixture Repo</span>
               </Button>
-            </>
-          }
-        />
-      </div>
+            )}
+            <Button variant="primary" size="sm" onClick={() => setAddModalOpen(true)}>
+              <FolderPlus className="w-3.5 h-3.5" />
+              <span>{workspaceMode === 'live' ? 'Import Local Repo' : 'Add Project'}</span>
+            </Button>
+          </>
+        }
+      />
 
       {/* Empty State or Split Master-Detail */}
       {!selectedProject ? (

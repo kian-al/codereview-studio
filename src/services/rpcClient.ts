@@ -89,3 +89,43 @@ export async function pickNativeFolder(): Promise<string | null> {
     throw new Error('Native folder selection failed.');
   }
 }
+
+export interface RepositoryPreview { name: string; headSha: string }
+export interface RegisteredProject extends RepositoryPreview { projectId: string; description: string }
+
+function validPreview(value: unknown): value is RepositoryPreview {
+  return !!value && typeof value === 'object'
+    && 'name' in value && typeof value.name === 'string' && value.name.length > 0
+    && 'headSha' in value && typeof value.headSha === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value.headSha);
+}
+
+function validProject(value: unknown): value is RegisteredProject {
+  return validPreview(value)
+    && 'projectId' in value && typeof value.projectId === 'string' && value.projectId.length > 0
+    && 'description' in value && typeof value.description === 'string' && value.description.length <= 256;
+}
+
+async function projectRequest(method: 'projects.inspect' | 'projects.register' | 'projects.list', params: Record<string, string>) {
+  const bridge = typeof window !== 'undefined' && window.__TAURI_INTERNALS__;
+  if (!bridge) throw new Error('Native runtime required');
+  return bridge.invoke('rpc_call', { method, params });
+}
+
+export async function inspectRepository(repoPath: string): Promise<RepositoryPreview> {
+  const result = await projectRequest('projects.inspect', { repoPath });
+  if (!validPreview(result)) throw new Error('Invalid repository metadata');
+  return result;
+}
+
+export async function registerRepository(repoPath: string, headSha: string, description: string): Promise<RegisteredProject> {
+  const result = await projectRequest('projects.register', { repoPath, headSha, description });
+  if (!validProject(result) || result.headSha !== headSha) throw new Error('Invalid registration');
+  return result;
+}
+
+export async function listRepositories(): Promise<RegisteredProject[]> {
+  const result = await projectRequest('projects.list', {});
+  if (!result || typeof result !== 'object' || !('projects' in result)
+    || !Array.isArray(result.projects) || !result.projects.every(validProject)) throw new Error('Invalid project list');
+  return result.projects;
+}
