@@ -83,6 +83,12 @@ public sealed class SidecarTests : IDisposable
         Assert.True(changed[1].TryGetProperty("error", out _));
         Assert.Empty(changed[2].GetProperty("result").GetProperty("projects").EnumerateArray());
         var current = await Exchange(Init, inspect, Stop);
+        // Each Exchange starts a fresh process. Registration screens the description first.
+        var coldDenied = await Exchange(Init, Register(current, "Authorization: Bearer synthetic-value"), list, Stop);
+        Assert.True(coldDenied[1].TryGetProperty("error", out _));
+        Assert.Empty(coldDenied[2].GetProperty("result").GetProperty("projects").EnumerateArray());
+        var coldAllowed = await Exchange(Init, Register(current, "Review locally"), Stop);
+        Assert.Equal("Review locally", coldAllowed[1].GetProperty("result").GetProperty("description").GetString());
         var saved = await Exchange(Init, Register(current, "initial"), Register(current, "updated"),
             Register(current, "password=fixture"), Register(current, new string('x', 257)), Stop);
         Assert.True(saved[3].TryGetProperty("error", out _));

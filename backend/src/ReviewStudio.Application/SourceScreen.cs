@@ -15,6 +15,13 @@ internal static class SourceScreen
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking,
         TimeSpan.FromMilliseconds(250));
 
+    static SourceScreen()
+    {
+        // Pay first-match initialization on one fixed, non-user sample. This
+        // result grants no access. Each real payload still gets one timed scan.
+        _ = Allows("Review the local project changes and summary.");
+    }
+
     internal static bool Allows(ReadOnlySpan<char> source)
     {
         try
