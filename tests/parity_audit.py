@@ -1,0 +1,102 @@
+"""Audit the current Release host with a fresh disposable catalog. This is not a parity gate."""
+import concurrent.futures
+import hashlib
+import json
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MATRIX = ROOT / "docs/architecture/BACKEND-PARITY-MATRIX.md"
+SHARED = {"system.initialize", "system.health", "system.shutdown", "projects.list"}
+EXTRA = {"storage.status", "system.cancel", "projects.inspect", "projects.register"}
+FIXTURE = "projects.createFixtureRepo"
+# Never derive probes from new documentation or send provider parameters.
+MISSING = """
+workspace.bootstrap projects.importLocal projects.refreshDiff projects.syncRemote
+projects.reindex projects.detectStale projects.updateBranch projects.updateInstructions
+git.inspect rules.discover rules.toggle rules.upsert rules.delete reviews.run
+findings.updateStatus comments.add providers.update providers.setSecret
+providers.deleteSecret providers.testConnection providers.listModels settings.update
+privacy.setConsent jobs.list jobs.cancel prs.getDiff intelligence.getProjectGraph
+jobs.get rules.approve
+""".split()
+
+
+def audit(host):
+    rows = re.findall(r"^\|\s*\d+\s*\|\s*`([^`]+)`", MATRIX.read_text(encoding="utf-8"), re.M)
+    expected = SHARED | set(MISSING) | {FIXTURE}
+    if set(rows) != expected or len(rows) != len(expected):
+        raise RuntimeError("Matrix changed. Review the probe inventory first.")
+    print("Release host SHA256", hashlib.sha256(host.read_bytes()).hexdigest())
+    with tempfile.TemporaryDirectory(prefix="crs-parity-") as folder:
+        with concurrent.futures.ThreadPoolExecutor(1) as pool, subprocess.Popen(
+            [str(host), "--data-dir", folder], cwd=folder, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        ) as process:
+            sequence = 0
+
+            def call(method, **params):
+                nonlocal sequence
+                sequence += 1
+                request = dict(jsonrpc="2.0", id=sequence, method=method, params=params)
+                process.stdin.write((json.dumps(request) + "\n").encode())
+                process.stdin.flush()
+                line = pool.submit(process.stdout.readline, 4098).result(timeout=20)
+                assert line.endswith(b"\n") and len(line) <= 4097, method
+                frame = json.loads(line)
+                assert frame["jsonrpc"] == "2.0" and frame["id"] == sequence, method
+                if method in SHARED:
+                    assert set(frame) == {"jsonrpc", "id", "result"}, method
+                    return frame["result"]
+                assert set(frame) == {"jsonrpc", "id", "error"}, method
+                assert frame["error"]["code"] == -32601, method
+
+            try:
+                hello = call("system.initialize", protocolVersion="1.0",
+                             clientVersion="parity-audit", maxFrameBytes=4096)
+                assert hello["protocolVersion"] == "1.0" and hello["maxFrameBytes"] == 4096
+                assert hello["osCredentialBackend"] == "unavailable"
+                capabilities = hello["capabilities"]
+                assert len(capabilities) == 7 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
+                    "Capability drift. Stop and review before any further calls."
+                )
+                health = call("system.health")
+                assert health["ok"] and health["launchCount"] == 1
+                assert call("projects.list") == {"projects": []}
+                call(FIXTURE)
+                for method in MISSING:
+                    call(method)
+                shutdown = call("system.shutdown", timeoutMs=3000)
+                assert shutdown["ok"] and shutdown["walCheckpointed"]
+                assert process.wait(timeout=10) == 0
+                assert not process.stdout.read(1)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=10)
+
+        path = Path(folder).resolve() / "verification.sqlite"
+        db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+        try:
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+            assert tables == {"startup", "projects"}
+            assert db.execute("PRAGMA user_version").fetchone() == (1,)
+            assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+            assert db.execute("SELECT COUNT(*) FROM projects").fetchone() == (0,)
+        finally:
+            db.close()
+    print("Matrix rows", len(rows), "production", len(rows)-1, "reachable", sorted(SHARED))
+    print("Missing production methods returning -32601", len(MISSING))
+    print("Fixture RPC rejected. Additional advertised operations", sorted(EXTRA))
+    print("Catalog v1, startup and projects only. Integrity OK. Production parity remains open.")
+
+
+if __name__ == "__main__":
+    if not __debug__ or len(sys.argv) != 2:
+        raise SystemExit("Use python tests/parity_audit.py <trusted Release host executable> with assertions enabled")
+    audit(Path(sys.argv[1]).resolve(strict=True))
