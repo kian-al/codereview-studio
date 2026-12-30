@@ -45,11 +45,15 @@
     field.dispatchEvent(new Event('input', { bubbles: true }));
   };
   if (launchCount === 1) {
+    edit('target-branch', 'main');
+    find('save-branch').click();
+    await until(() => find('saved-branch')?.dataset.headSha === sha);
     edit('project-instructions', 'Check local conventions');
     await new Promise(resolve => setTimeout(resolve, 100));
     find('save-instructions').click();
     await until(() => find('project-status')?.textContent === 'Project instructions saved locally.');
   }
+  if (find('saved-branch').textContent !== 'main') throw new Error('Review branch lost');
   if (find('project-instructions').value !== 'Check local conventions') throw new Error('Instructions lost');
   find('review-limits').click();
   await until(() => find('token-budget'));

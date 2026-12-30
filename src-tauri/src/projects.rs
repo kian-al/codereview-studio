@@ -54,6 +54,13 @@ fn text(field: &Value, max: usize) -> bool {
     field.as_str().is_some_and(|s| s.encode_utf16().count() <= max && !s.chars().any(char::is_control))
 }
 
+fn branch(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| (1..=255).contains(&s.len())
+        && !s.starts_with('-') && !s.ends_with('.') && !s.contains("..") && s != "HEAD"
+        && s.split('/').all(|p| !p.is_empty() && !p.starts_with('.') && !p.ends_with(".lock"))
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/-".contains(&b)))
+}
+
 fn project(value: &Value, preview: bool, summary: bool) -> bool {
     let Some(fields) = value.as_object() else { return false };
     if !text(&value["name"], 255) || value["name"] == ""
@@ -65,9 +72,10 @@ fn project(value: &Value, preview: bool, summary: bool) -> bool {
     if preview {
         return fields.len() == 2;
     }
-    fields.len() == (if summary { 5 } else { 4 }) && text(&value["description"], 256)
+    fields.len() == (if summary { 6 } else { 4 }) && text(&value["description"], 256)
         && project_id(&value["projectId"])
-        && (!summary || instructions(&value["instructions"]))
+        && (!summary || (instructions(&value["instructions"]) && fields.contains_key("targetBranch")
+            && (value["targetBranch"].is_null() || branch(&value["targetBranch"]))))
 }
 
 fn project_id(value: &Value) -> bool {
@@ -105,6 +113,7 @@ pub fn accepts(method: &str, value: &Value) -> bool {
             _ => false,
         }),
         "settings.update" => limits(value),
+        "projects.updateBranch" => fields.len() == 2 && project_id(&value["projectId"]) && branch(&value["branch"]),
         "git.inspect" => fields.len() == 1 && project_id(&value["projectId"]),
         "projects.updateInstructions" => fields.len() == 2 && project_id(&value["projectId"])
             && instructions(&value["instructions"]),
@@ -115,7 +124,8 @@ pub fn accepts(method: &str, value: &Value) -> bool {
 fn workspace(value: &Value) -> bool {
     let runtime = &value["runtime"];
     let git = &runtime["gitVersion"];
-    value.as_object().is_some_and(|o| o.len() == 6 && o.contains_key("nextCursor"))
+    value.as_object().is_some_and(|o| o.len() == 7 && o.contains_key("nextCursor"))
+        && value["revision"].as_str().is_some_and(|s| s.parse::<i64>().is_ok_and(|n| n >= 0 && n.to_string() == s))
         && value["protocolVersion"] == "1.0"
         && runtime.as_object().is_some_and(|o| o.len() == 2 && o.contains_key("gitVersion"))
         && match runtime["gitAvailable"].as_bool() {
@@ -133,6 +143,10 @@ fn workspace(value: &Value) -> bool {
 
 pub fn validate(method: &str, value: &Value) -> bool {
     match method {
+        "projects.updateBranch" => value.as_object().is_some_and(|o| o.len() == 3)
+            && project_id(&value["projectId"]) && branch(&value["branch"])
+            && value["headSha"].as_str().is_some_and(|sha| matches!(sha.len(), 40 | 64)
+                && sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
         "git.inspect" => value.as_object().is_some_and(|o| o.len() == 4 && o.contains_key("branch"))
             && project_id(&value["projectId"]) && value["changed"].is_boolean()
             && value["headSha"].as_str().is_some_and(|sha| matches!(sha.len(), 40 | 64)
@@ -158,6 +172,10 @@ mod tests {
     #[test]
     fn inspect_only_accepts_ids_and_bounded_results() {
         let id = "0194ffae-91a2-7f12-a920-e0dc12056c4b";
+        assert!(accepts("projects.updateBranch", &json!({"projectId":id,"branch":"feature/a"})));
+        for bad in ["../main", "-b", "a//b", "HEAD", "x.lock", "a:b"] {
+            assert!(!accepts("projects.updateBranch", &json!({"projectId":id,"branch":bad})));
+        }
         assert!(accepts("git.inspect", &json!({"projectId":id})));
         assert!(!accepts("git.inspect", &json!({"projectId":id,"path":"."})));
         let mut data = json!({"projectId":id,"headSha":"a".repeat(40),"branch":null,"changed":false});
@@ -168,7 +186,7 @@ mod tests {
 
     #[test]
     fn workspace_limits_and_unexpected_fields_fail_closed() {
-        let mut data = json!({"protocolVersion":"1.0","consents":[], "summaries":[],
+        let mut data = json!({"revision":"0","protocolVersion":"1.0","consents":[], "summaries":[],
             "runtime":{"gitAvailable":true,"gitVersion":"2.55.0"},
             "settings":{"tokenBudget":120000,"maxConcurrency":3},"nextCursor":null});
         assert!(validate("workspace.bootstrap", &data));

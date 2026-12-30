@@ -12,13 +12,13 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX = ROOT / "docs/architecture/BACKEND-PARITY-MATRIX.md"
-SHARED = {"git.inspect", "workspace.bootstrap", "settings.update", "projects.updateInstructions", "system.initialize", "system.health", "system.shutdown", "projects.list"}
+SHARED = {"projects.updateBranch", "git.inspect", "workspace.bootstrap", "settings.update", "projects.updateInstructions", "system.initialize", "system.health", "system.shutdown", "projects.list"}
 EXTRA = {"storage.status", "system.cancel", "projects.inspect", "projects.register"}
 FIXTURE = "projects.createFixtureRepo"
 # Never derive probes from new documentation or send provider parameters.
 MISSING = """
 projects.importLocal projects.refreshDiff projects.syncRemote
-projects.reindex projects.detectStale projects.updateBranch
+projects.reindex projects.detectStale
 rules.discover rules.toggle rules.upsert rules.delete reviews.run
 findings.updateStatus comments.add providers.update providers.setSecret
 providers.deleteSecret providers.testConnection providers.listModels
@@ -50,7 +50,7 @@ def audit(host):
                 assert line.endswith(b"\n") and len(line) <= 4097, method
                 frame = json.loads(line)
                 assert frame["jsonrpc"] == "2.0" and frame["id"] == sequence, method
-                if method in ("projects.updateInstructions", "git.inspect"):
+                if method in ("projects.updateBranch", "projects.updateInstructions", "git.inspect"):
                     assert frame["error"]["code"] == -32001, method
                     return
                 if method in SHARED:
@@ -65,7 +65,7 @@ def audit(host):
                 assert hello["protocolVersion"] == "1.0" and hello["maxFrameBytes"] == 4096
                 assert hello["osCredentialBackend"] == "unavailable"
                 capabilities = hello["capabilities"]
-                assert len(capabilities) == 11 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
+                assert len(capabilities) == 12 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
                     "Capability drift. Stop and review before any further calls."
                 )
                 health = call("system.health")
@@ -80,11 +80,14 @@ def audit(host):
                 assert initial["nextCursor"] is None
                 desired = dict(tokenBudget=4096, maxConcurrency=2)
                 assert call("settings.update", **desired) == desired
-                assert call("workspace.bootstrap")["settings"] == desired
+                updated = call("workspace.bootstrap")
+                assert updated["settings"] == desired
+                assert initial["revision"] == "0" and updated["revision"] == "1"
                 # Verify routing without registering a repository. Browser tests cover a real save.
                 call("projects.updateInstructions", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b",
                      instructions="Only a fixture")
                 call("git.inspect", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b")
+                call("projects.updateBranch", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b", branch="main")
                 call(FIXTURE)
                 for method in MISSING:
                     call(method)
@@ -101,8 +104,8 @@ def audit(host):
         db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
         try:
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-            assert tables == {"startup", "projects", "app_settings", "schema_migrations"}
-            assert db.execute("PRAGMA user_version").fetchone() == (2,)
+            assert tables == {"startup", "projects", "workspace_revision", "app_settings", "schema_migrations"}
+            assert db.execute("PRAGMA user_version").fetchone() == (3,)
             assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
             assert db.execute("SELECT COUNT(*) FROM projects").fetchone() == (0,)
         finally:
@@ -110,7 +113,7 @@ def audit(host):
     print("Matrix rows", len(rows), "production", len(rows)-1, "reachable", sorted(SHARED))
     print("Missing production methods returning -32601", len(MISSING))
     print("Fixture RPC rejected. Additional advertised operations", sorted(EXTRA))
-    print("Catalog v2, project settings and migration ledger present. Integrity OK. Production parity remains open.")
+    print("Catalog v3, project settings and migration ledger present. Integrity OK. Production parity remains open.")
 
 
 if __name__ == "__main__":

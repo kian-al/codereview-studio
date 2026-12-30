@@ -75,7 +75,7 @@ class StorageAcceptance(unittest.TestCase):
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (2,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (3,))
             self.assertEqual(db.execute("SELECT id,launches FROM startup").fetchall(), [(1, count)])
             self.assertEqual(db.execute("SELECT count(*) FROM projects").fetchone(), (0,))
 

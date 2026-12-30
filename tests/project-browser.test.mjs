@@ -17,10 +17,11 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
   const repo = join(temp, 'Project Fixture');
   mkdirSync(repo);
   const git = (...args) => execFileSync('git', args, {cwd:repo, encoding:'utf8'}).trim();
-  git('init','-q');
+  git('init','-q','-b','main');
   git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','-c','commit.gpgsign=false',
     'commit','--allow-empty','-m','Initial');
   const sha = git('rev-parse','HEAD');
+  git('branch','review/local');
   const server = await preview({preview:{host:'127.0.0.1', port:0}});
   let browser;
   t.after(async () => { await browser?.close(); await server.close(); });
@@ -92,6 +93,15 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
       assert.equal(await item('repository-health').getAttribute('data-changed'),String(launch===2));
       assert.match(await item('git-status').textContent(), /\d+\.\d+\.\d+/);
       if (launch===1) {
+        await item('target-branch').fill('review/missing');
+        await item('save-branch').click();
+        await page.getByText(/Review branch could not be saved/).waitFor();
+        assert.equal((await rpc('workspace.bootstrap')).summaries[0].targetBranch,null);
+        await item('target-branch').fill('review/local');
+        await item('save-branch').click();
+        await page.getByText('Review branch saved locally.',{exact:true}).waitFor();
+        assert.equal(await item('saved-branch').getAttribute('data-head-sha'),sha);
+        assert.equal(git('branch','--show-current'),'main');
         await item('project-instructions').fill('password=fixture');
         await item('save-instructions').click();
         await page.getByText(/Instructions could not be saved/).waitFor();
@@ -100,6 +110,7 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
         await item('save-instructions').click();
         await page.getByText('Project instructions saved locally.',{exact:true}).waitFor();
       }
+      assert.equal(await item('saved-branch').textContent(),'review/local');
       assert.equal(await item('project-instructions').inputValue(),'Check local conventions');
       await item('review-limits').click();
       if (launch===1) {
