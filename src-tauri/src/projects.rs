@@ -54,7 +54,7 @@ fn text(field: &Value, max: usize) -> bool {
     field.as_str().is_some_and(|s| s.encode_utf16().count() <= max && !s.chars().any(char::is_control))
 }
 
-fn project(value: &Value, preview: bool) -> bool {
+fn project(value: &Value, preview: bool, summary: bool) -> bool {
     let Some(fields) = value.as_object() else { return false };
     if !text(&value["name"], 255) || value["name"] == ""
         || !value["headSha"].as_str().is_some_and(|sha|
@@ -65,8 +65,13 @@ fn project(value: &Value, preview: bool) -> bool {
     if preview {
         return fields.len() == 2;
     }
-    fields.len() == 4 && text(&value["description"], 256)
-        && value["projectId"].as_str().is_some_and(|id| id.len() == 36
+    fields.len() == (if summary { 5 } else { 4 }) && text(&value["description"], 256)
+        && project_id(&value["projectId"])
+        && (!summary || instructions(&value["instructions"]))
+}
+
+fn project_id(value: &Value) -> bool {
+    value.as_str().is_some_and(|id| id.len() == 36
             && id.bytes().enumerate().all(|(i, b)| match i {
                 8 | 13 | 18 | 23 => b == b'-',
                 14 => b == b'7',
@@ -75,13 +80,65 @@ fn project(value: &Value, preview: bool) -> bool {
             }))
 }
 
+fn cursor(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| s.len() == 32
+        && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
+}
+
+fn limits(value: &Value) -> bool {
+    value.as_object().is_some_and(|o| o.len() == 2)
+        && value["tokenBudget"].as_u64().is_some_and(|n| (1000..=200000).contains(&n))
+        && value["maxConcurrency"].as_u64().is_some_and(|n| (1..=8).contains(&n))
+}
+
+fn instructions(value: &Value) -> bool {
+    value.as_str().is_some_and(|s| s.encode_utf16().count() <= 2000
+        && !s.chars().any(|c| c.is_control() && c != '\n'))
+}
+
+pub fn accepts(method: &str, value: &Value) -> bool {
+    let Some(fields) = value.as_object() else { return false };
+    match method {
+        "workspace.bootstrap" => fields.iter().all(|(key, arg)| match key.as_str() {
+            "cursor" => cursor(arg),
+            "limit" => arg.as_u64().is_some_and(|n| (1..=100).contains(&n)),
+            _ => false,
+        }),
+        "settings.update" => limits(value),
+        "projects.updateInstructions" => fields.len() == 2 && project_id(&value["projectId"])
+            && instructions(&value["instructions"]),
+        _ => false,
+    }
+}
+
+fn workspace(value: &Value) -> bool {
+    let runtime = &value["runtime"];
+    let git = &runtime["gitVersion"];
+    value.as_object().is_some_and(|o| o.len() == 6 && o.contains_key("nextCursor"))
+        && value["protocolVersion"] == "1.0"
+        && runtime.as_object().is_some_and(|o| o.len() == 2 && o.contains_key("gitVersion"))
+        && match runtime["gitAvailable"].as_bool() {
+            Some(true) => git.as_str().is_some_and(|v| v.len() <= 64 && v.contains('.')
+                && v.split('.').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))),
+            Some(false) => git.is_null(),
+            None => false,
+        }
+        && value["consents"].as_array().is_some_and(Vec::is_empty)
+        && limits(&value["settings"])
+        && (value["nextCursor"].is_null() || cursor(&value["nextCursor"]))
+        && value["summaries"].as_array().is_some_and(|rows| rows.len() <= 100 &&
+            rows.iter().all(|row| project(row, false, true)))
+}
+
 pub fn validate(method: &str, value: &Value) -> bool {
     match method {
+        "workspace.bootstrap" => workspace(value),
+        "settings.update" | "projects.updateInstructions" => accepts(method, value),
         "projects.list" => value.as_object().is_some_and(|o| o.len() == 1)
             && value["projects"].as_array().is_some_and(|items|
-                items.len() <= 100 && items.iter().all(|item| project(item, false))),
-        "projects.inspect" => project(value, true),
-        "projects.register" => project(value, false),
+                items.len() <= 100 && items.iter().all(|item| project(item, false, false))),
+        "projects.inspect" => project(value, true, false),
+        "projects.register" => project(value, false, false),
         _ => false,
     }
 }
@@ -90,6 +147,23 @@ pub fn validate(method: &str, value: &Value) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn workspace_limits_and_unexpected_fields_fail_closed() {
+        let mut data = json!({"protocolVersion":"1.0","consents":[], "summaries":[],
+            "runtime":{"gitAvailable":true,"gitVersion":"2.55.0"},
+            "settings":{"tokenBudget":120000,"maxConcurrency":3},"nextCursor":null});
+        assert!(validate("workspace.bootstrap", &data));
+        data["runtime"]["path"] = json!("unexpected");
+        assert!(!validate("workspace.bootstrap", &data));
+        assert!(accepts("workspace.bootstrap", &json!({"limit":1})));
+        assert!(!accepts("workspace.bootstrap", &json!({"limit":101})));
+        assert!(!accepts("workspace.bootstrap", &json!({"cursor":"abc"})));
+        assert!(!accepts("settings.update", &json!({"tokenBudget":999,"maxConcurrency":1})));
+        assert!(!accepts("settings.update", &json!({"tokenBudget":1000,"maxConcurrency":9})));
+        assert!(!accepts("projects.updateInstructions", &json!({"projectId":"bad","instructions":""})));
+    }
+
 
     #[test]
     fn discard_and_replacement_invalidate_pending_picker_callbacks() {

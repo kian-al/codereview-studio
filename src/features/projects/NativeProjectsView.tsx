@@ -146,7 +146,7 @@ export default function NativeProjectsView() {
     <ProjectsHeader subtitle="Manage local Git repositories and their saved commit references."
       actions={launch
         ? <div className="flex items-center gap-2">
-          <span className="text-xs text-[var(--crs-text-secondary)]" data-testid="git-status">Git · {git}</span>
+          <span className="text-xs text-[var(--crs-text-secondary)]" data-testid="git-status">Git {git}</span>
           <Button size="sm" disabled={busy} data-testid="review-limits"
             onClick={() => { setLimitsError(false); setEditing(true); }}>Review limits</Button>
           <Button variant="primary" size="sm" onClick={choose} disabled={busy}
@@ -190,11 +190,11 @@ export default function NativeProjectsView() {
     {limits && editing && <Modal open title="Review limits" onClose={() => { if (!busy) setEditing(false); }}>
       <form className="space-y-4 text-sm" onSubmit={e => { e.preventDefault(); void saveLimits(e.currentTarget); }}>
         <p>These limits apply to this workspace. Saving them does not start a review or send data.</p>
-        <label className="block">Token budget (1,000–200,000)
+        <label className="block">Token budget (1,000 to 200,000)
           <input className={fieldClass} type="number" required name="budget" min={1000} max={200000}
             data-testid="token-budget" defaultValue={limits.tokenBudget} disabled={busy} />
         </label>
-        <label className="block">Concurrent reviews (1–8)
+        <label className="block">Concurrent reviews (1 to 8)
           <input className={fieldClass} type="number" required name="concurrency" min={1} max={8}
             data-testid="max-concurrency" defaultValue={limits.maxConcurrency} disabled={busy} />
         </label>

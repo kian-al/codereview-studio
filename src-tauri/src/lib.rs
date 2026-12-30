@@ -26,6 +26,12 @@ async fn rpc_call(
             }
             state.call(&method, params).await
         }
+        "workspace.bootstrap" | "settings.update" | "projects.updateInstructions" => {
+            if !projects::accepts(&method, &params) {
+                return Err(Fault::new(-32602, "Invalid parameters"));
+            }
+            state.call(&method, params).await
+        }
         "projects.inspect" | "projects.register" => {
             let mut selected = picker.try_lock().map_err(|_| Fault::new(-32003, "Picker busy"))?;
             selected.authorize(&method, &params)?;
