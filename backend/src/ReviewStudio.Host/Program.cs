@@ -35,7 +35,7 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
     private readonly Dictionary<long, (CancellationTokenSource Stop, Task Worker)> pending = new();
     private readonly SemaphoreSlim writer = new(1, 1);
     private sealed record StatusRequest(int MinimumLaunchCount, int TimeoutMs);
-    private sealed record Status(string sqliteVersion, long schemaVersion, long launchCount);
+    private readonly CatalogLifecycle lifecycle = new(db);
 
     private int Drain()
     {
@@ -55,32 +55,14 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
         {
             if (pending.Count >= 4) { Error(id, -32003, "Busy"); return; }
             var stop = new CancellationTokenSource();
-            var connectionString = db.ConnectionString;
             var worker = Task.Run(async () =>
             {
                 using var deadline = new CancellationTokenSource(request.TimeoutMs);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, deadline.Token);
-                Status? status = null;
+                CatalogStatus? status = null;
                 try
                 {
-                    using var reader = new SqliteConnection(connectionString);
-                    reader.Open();
-                    using var query = reader.CreateCommand();
-                    query.CommandText = "SELECT sqlite_version(), (SELECT schema_version FROM pragma_schema_version), launches FROM startup WHERE id=1";
-                    while (true)
-                    {
-                        linked.Token.ThrowIfCancellationRequested();
-                        using (var row = query.ExecuteReader())
-                        {
-                            if (!row.Read()) break;
-                            if (row.GetInt64(2) >= request.MinimumLaunchCount)
-                            {
-                                status = new(row.GetString(0), row.GetInt64(1), row.GetInt64(2));
-                                break;
-                            }
-                        }
-                        await Task.Delay(100, linked.Token);
-                    }
+                    status = await lifecycle.WaitForLaunch(request.MinimumLaunchCount, linked.Token);
                 }
                 catch (OperationCanceledException) when (linked.IsCancellationRequested) { }
                 catch (SqliteException) { status = null; }
@@ -197,7 +179,6 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                 return;
             }
             if (!ready) { Error(id, -32001, "Initialize first"); return; }
-            using var sql = db.CreateCommand();
             switch (method)
             {
                 case "projects.updateBranch" when Shape(p, "projectId", "branch") &&
@@ -272,16 +253,14 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                     }
                     break;
                 case "system.health" when Shape(p):
-                    sql.CommandText = "SELECT launches FROM startup WHERE id=1";
-                    Reply(new { ok = true, launchCount = (long)sql.ExecuteScalar()!, workspace.Runtime.gitAvailable,
+                    Reply(new { ok = true, launchCount = lifecycle.LaunchCount(), workspace.Runtime.gitAvailable,
                         workspace.Runtime.gitVersion, protocolVersion = "1.0",
                         guidance = workspace.Runtime.gitAvailable ? "" : "Install Git and restart the desktop" });
                     break;
                 case "system.shutdown" when Shape(p) || (Shape(p, "timeoutMs") &&
                     p.GetProperty("timeoutMs").TryGetInt32(out var ms) && ms == 3000):
                     int cancelledJobs = Drain();
-                    sql.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
-                    if ((long)sql.ExecuteScalar()! != 0) { Error(id, -32603, "Checkpoint busy"); return; }
+                    if (!lifecycle.Checkpoint()) { Error(id, -32603, "Checkpoint busy"); return; }
                     Reply(new { ok = true, walCheckpointed = true, cancelledJobs });
                     done = true;
                     break;

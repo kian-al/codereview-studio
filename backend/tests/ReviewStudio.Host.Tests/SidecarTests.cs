@@ -314,7 +314,7 @@ public sealed class SidecarTests : IDisposable
             var status = results[2].GetProperty("result");
             Assert.Equal(3, status.EnumerateObject().Count());
             Assert.Equal(1, status.GetProperty("launchCount").GetInt32());
-            Assert.True(status.GetProperty("schemaVersion").GetInt32() > 0);
+            Assert.Equal(3, status.GetProperty("schemaVersion").GetInt32());
             Assert.NotEmpty(status.GetProperty("sqliteVersion").GetString()!);
 
             await process.StandardInput.WriteAsync((Stop + "\n").AsMemory(), deadline.Token);
