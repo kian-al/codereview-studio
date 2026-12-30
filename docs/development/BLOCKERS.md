@@ -1,5 +1,11 @@
 # Active blockers
 
+## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
+
+ARM64 requires an Actions writer. Windows 11 requires owner QA with a trusted normal build. F-025 fails all three unknown-schema nonmutation checks.
+
+Earlier records follow.
+
 ## [Project shell](PROJECT-SHELL.md)
 
 Windows 11 interactive picker sign-off and independent full-workflow verification remain open. Desktop QA owns evidence.

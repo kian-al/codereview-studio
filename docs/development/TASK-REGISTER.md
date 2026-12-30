@@ -1,5 +1,11 @@
 # Task register
 
+## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
+
+Desktop QA owns interactive evidence. An Actions writer owns ARM64. AGENT-02 owns acceptance. Backend engineering owns F-025 after acceptance.
+
+Earlier records follow.
+
 ## [Project shell](PROJECT-SHELL.md)
 
 Desktop QA verifies picker cancellation, confirmed registration and restored identity. AGENT-02 reviews the exact tested SHA.

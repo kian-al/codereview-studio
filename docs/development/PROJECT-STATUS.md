@@ -1,5 +1,11 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
+
+5033803 is cleared for draft review only. Four of 33 target RPC names respond. No production parity or provider authorization.
+
+Earlier records follow.
+
 ## [Project shell](PROJECT-SHELL.md)
 
 The native Projects entry now registers a confirmed Git commit and restores its saved description. Review and provider functionality remain gated.

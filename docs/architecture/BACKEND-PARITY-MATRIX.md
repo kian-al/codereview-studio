@@ -6,11 +6,15 @@
 
 ---
 
+## Active host at 5033803
+
+[Release audit and migration evidence](../development/BACKEND-AUDIT.md) supersede legacy implementation statuses. The active router is ReviewStudio.Host/Program.cs. The old C# column describes CodeReviewStudio.Backend only. Target rows remain unchanged.
+
 ## 1. Complete RPC Operation Parity Matrix
 
 The 23 existing Node.js RPC operations (from `server/rpcHandler.ts:117-217`), plus existing C#-only operations and required new operations for security/lifecycle compliance, are tracked below.
 
-| # | Canonical RPC Method | Node Ref (`server/rpcHandler.ts`) | Current C# (`JsonRpcRouter.cs`) | Target `.NET 10` Application Handler | Contract Delta / Breaking Fix Required | Required Verification Test |
+| # | Canonical RPC Method | Node Ref (`server/rpcHandler.ts`) | Legacy C# (`JsonRpcRouter.cs`) | Target `.NET 10` Application Handler | Contract Delta / Breaking Fix Required | Required Verification Test |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `system.health` | VERIFIED (`:118`) | PARTIAL (`:55`) | `Features/System/GetHealthQuery` | Align `migrationsApplied` + `migrations[]` + `osCredentialBackend` + `protocolVersion` | `SystemRpcContractTests.Health` |
 | 2 | `system.shutdown` | NOT IMPLEMENTED | NOT IMPLEMENTED | `Features/System/ShutdownCommand` | **NEW**: Graceful worker drain + SQLite WAL checkpoint before exit (`F-013`) | `LifecycleTests.GracefulShutdown` |
@@ -55,7 +59,7 @@ For F-025, fingerprint the two v1 schemas, take a verified `.sqlite.bak` backup 
 
 ## 2. Subsystem Parity Summary
 
-| Subsystem | Node Reference | Current C# | Parity Gap | Cutover Blocker? |
+| Subsystem | Node Reference | Legacy C# | Parity Gap | Cutover Blocker? |
 | --- | --- | --- | --- | --- |
 | SQLite Migrations + WAL | 16 tables (no FTS5) | 7 tables (incompatible v1) | Full canonical schema + FTS5 + `transmission_consents` | **YES** |
 | Credential Storage | AES-256-GCM + `.vault.key` | None (plaintext param) | Native Windows CredMan + macOS/Linux adapters | **YES** |

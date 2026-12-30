@@ -1,5 +1,11 @@
 # Delivery register
 
+## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
+
+The reviewed head is codex/project-shell 5033803. The audit is local on codex/backend-parity-audit. Do not include audit commits in the Milestone A draft.
+
+Earlier records follow.
+
 ## [Project shell](PROJECT-SHELL.md)
 
 Review codex/project-shell against integrated-desktop 481c7ca. Keep the integrated candidate intact.

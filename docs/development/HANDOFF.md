@@ -1,5 +1,11 @@
 # Engineering handoff
 
+## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
+
+Resume the verified candidate at codex/project-shell 5033803. Keep the audit separate. Use the [prepared draft](DRAFT-PROJECT-SHELL.md) and rerun the documented tests on any new revision.
+
+Earlier records follow.
+
 ## [Project shell](PROJECT-SHELL.md)
 
 Resume codex/project-shell from the exact published SHA, inspect the hosted workflow and run the Windows 11 procedure.

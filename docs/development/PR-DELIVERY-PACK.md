@@ -1,5 +1,11 @@
 # Draft pull request delivery
 
+## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
+
+Use the [project-shell draft](DRAFT-PROJECT-SHELL.md) for the current develop comparison. Earlier branch packs are historical.
+
+Earlier records follow.
+
 Use the GitHub compare pages below. Confirm develop at 8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764 and check the head SHA before creating a draft. Check for an existing PR first. No automatic merge. The GitHub integration previously returned 403 for PR creation. Git pushes succeeded. No further API creation attempt was made.
 
 ## Validate isolated Tauri and SQLite desktop probe

@@ -1,5 +1,11 @@
 # Release program
 
+## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
+
+Milestone A remains open. Milestone B audit is active. Start production work only after A acceptance, beginning with schema classification before writes.
+
+Earlier records follow.
+
 ## [Project shell](PROJECT-SHELL.md)
 
 Finish native Git project selection, explicit confirmation and durable local settings before advancing to production RPC parity.
