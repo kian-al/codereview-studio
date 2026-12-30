@@ -1,6 +1,6 @@
 # Integrated desktop verification
 
-Review [cd66ead14174fce3340a7ce56dfe3294e971ad99](https://github.com/kian-al/codereview-studio/commit/cd66ead14174fce3340a7ce56dfe3294e971ad99) against develop 8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764. No integration into develop is authorized.
+Earlier candidate [cd66ead14174fce3340a7ce56dfe3294e971ad99](https://github.com/kian-al/codereview-studio/commit/cd66ead14174fce3340a7ce56dfe3294e971ad99) against develop 8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764. No integration into develop is authorized.
 
 ## Reconciliation
 
@@ -51,4 +51,26 @@ Windows and Ubuntu passed the .NET process and policy suite, three-launch sideca
 
 82629ee32718b23b2e209c72a37f4c4178bf52ed reproduced and corrected silent counter changes on malformed, negative and exhausted SQLite values. b87c2fe21c720da75c5fb6667b8d64770c213658 aligns the maximum with nativeStorage.ts. The atomic update accepts integers from 1 to 4294967294, permits the last valid increment and rejects the next startup without rewriting the invalid counter or emitting stdout. All 34 Windows .NET tests passed using the Release win-x64 command above. This covers verification.sqlite only. No repair or deletion of user data is authorized.
 
-The candidate for the next exact review is the commit containing this record. Resolve it with git rev-parse HEAD in the isolated codex/integrated-desktop checkout. Recheck hosted results per SHA before integration. Both earlier integrated macOS jobs were queued at this checkpoint.
+The recovery revision is 51fed3d. Review the later Intel matrix addition separately. Recheck hosted results per SHA before integration. Both earlier integrated macOS jobs were queued at this checkpoint.
+
+### Hosted results for cd66ead
+
+Windows and Ubuntu passed the .NET process and policy suite, three-launch sidecar recovery, Rust 1.101.0 tests (12 passed), Clippy, Tauri compilation and two diagnostic WebView launches. The workflow retains evidence for seven days.
+
+- [Linux job 163084847525](https://github.com/kian-al/codereview-studio/actions/runs/52696311755/job/163084847525) produced [artifact 18219140441](https://github.com/kian-al/codereview-studio/actions/runs/52696311755/artifacts/18219140441) with SHA256 29101e2ad0883577dad44225ae1632df677ab76728e0e22617b32d6ec6d468a4.
+- [Windows job 163084847247](https://github.com/kian-al/codereview-studio/actions/runs/52696311755/job/163084847247) produced [artifact 18218418627](https://github.com/kian-al/codereview-studio/actions/runs/52696311755/artifacts/18218418627) with SHA256 29587fb6eb161d81fb2b4020f89c36a3ac5e361a01ddbd6fd8242d2656ea8483.
+
+## Integrated recovery candidate 51fed3df6945089ae81bfd90deb6f09eab37a44e
+
+AGENT-02 cleared this SHA for diagnostic CI. The same Windows commands above exited zero on this exact revision, including locked install, strict TypeScript, build, 8 functional, 27 contract/security/inventory, 18 Chrome and 34 .NET cases. The sidecar hash was a2bdc61ff0fdd11d3f72fc94cee9cb43a660194aad65f2ed0fc4b665f3a3515e. SQLite integrity passed after the second process was killed and launch three recovered. [Hosted run](https://github.com/kian-al/codereview-studio/actions/runs/52696941912).
+
+### macOS runner correction
+
+[Job 162778705854 annotations](https://api.github.com/repos/kian-al/codereview-studio/check-runs/162778705854/annotations) and [job 163082999046 annotations](https://api.github.com/repos/kian-al/codereview-studio/check-runs/163082999046/annotations) confirm repeated hosted runner acquisition failure and an ARM64 capacity advisory. This supersedes the earlier uncertainty. Neither job executed source. Verify Intel separately on macos-15-intel with osx-x64 and x86_64-apple-darwin. Keep the existing ARM64 job mandatory. Require the same compile, process, two WebView launches and restart assertions on both architectures.
+
+### Hosted results for 51fed3d
+
+Windows and Ubuntu passed the .NET process and policy suite, three-launch sidecar recovery, Rust 1.101.0 tests (12 passed), Clippy, Tauri compilation and two diagnostic WebView launches. The workflow retains evidence for seven days.
+
+- [Linux job 163086898909](https://github.com/kian-al/codereview-studio/actions/runs/52696941912/job/163086898909) produced [artifact 18218927110](https://github.com/kian-al/codereview-studio/actions/runs/52696941912/artifacts/18218927110) with SHA256 0f85a0e8e8c49c520221e34d7111803033aa48b7004795c387576c3cd1bdb808.
+- [Windows job 163086899317](https://github.com/kian-al/codereview-studio/actions/runs/52696941912/job/163086899317) produced [artifact 18218473839](https://github.com/kian-al/codereview-studio/actions/runs/52696941912/artifacts/18218473839) with SHA256 7a5f4599543628d8e4cf8bd97f64104421799ef51b2067f6e9cb98eb40187a95.
