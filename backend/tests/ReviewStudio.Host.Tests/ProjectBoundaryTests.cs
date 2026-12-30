@@ -31,14 +31,30 @@ public sealed class ProjectBoundaryTests
         {
             var root = temp.FullName;
             if (OperatingSystem.IsMacOS() && root.StartsWith("/var/")) root = "/private" + root;
-            var metadata = Path.Combine(root, ".git");
-            Directory.CreateDirectory(Path.Combine(metadata, "objects"));
-            Directory.CreateDirectory(Path.Combine(metadata, "refs/heads"));
-            File.WriteAllText(Path.Combine(metadata, "HEAD"), "ref: refs/heads/main\n");
+            void Git(params string[] args)
+            {
+                var start = new System.Diagnostics.ProcessStartInfo("git")
+                {
+                    WorkingDirectory = root, UseShellExecute = false
+                };
+                foreach (var arg in args) start.ArgumentList.Add(arg);
+                using var git = System.Diagnostics.Process.Start(start)!;
+                Assert.True(git.WaitForExit(5000));
+                Assert.Equal(0, git.ExitCode);
+            }
+            Git("init", "--quiet", "-b", "main");
+            Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "-c", "core.hooksPath=", "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "-m", "fixture");
+            var probe = new CommitProbe();
+            var expected = probe.ReadHead(root);
+            var original = Path.Combine(root, ".git", relative);
             var target = Path.Combine(root, "fixture");
-            File.WriteAllText(target, "");
-            File.CreateSymbolicLink(Path.Combine(metadata, relative), target);
-            Assert.Throws<InvalidDataException>(() => new CommitProbe().ReadHead(root));
+            File.Move(original, target);
+            File.CreateSymbolicLink(original, target);
+            Assert.Throws<InvalidDataException>(() => probe.ReadHead(root));
+            File.Delete(original);
+            File.Move(target, original);
+            Assert.Equal(expected, probe.ReadHead(root));
         }
         finally { temp.Delete(true); }
     }
