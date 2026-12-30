@@ -9,16 +9,18 @@ git status --short --branch
 git rev-parse HEAD
 node --version
 npm --version
-npm ci --legacy-peer-deps --ignore-scripts
+npm ci --ignore-scripts
 npm ls --depth=0
-npm run lint
+npm run lint -- --strict
 npm run build
 npm test
+node --test tests/nativeStorage.test.mjs server/*.test.mjs tests/release/verify.test.mjs
+npm run test:browser
 ```
 
 The lint script runs TypeScript with `--noEmit`. The build creates the browser bundle in `dist`. The test script runs the review logic suite and Node integration tests. Integration tests need a writable temporary directory, Git and loopback networking for a controlled provider. They create synthetic repositories and SQLite data. Use a clean environment without real credentials.
 
-Run `npm ls esbuild --all` to inspect the known Vite peer mismatch. A successful legacy install leaves the conflict unresolved. If Windows blocks a compiler or test transform, record the executable, error and exit code. Use an approved runner with the same commit and lockfile. Do not copy tools from another checkout or change security policy.
+Set CHROME_PATH to an approved Chrome executable before the browser tests. Native credential stores remain unregistered. If Windows blocks a compiler or test transform, record the executable, error and exit code. Use an approved runner with the same commit and lockfile. Do not copy tools from another checkout or change security policy.
 
 ## Choose a verification path
 

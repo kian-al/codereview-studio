@@ -1,5 +1,11 @@
 # Task register
 
+## [Integrated desktop checkpoint](INTEGRATION.md)
+
+QA owns the Windows 11 picker run. AGENT-02 owns exact-SHA review. Desktop engineering owns settings and recovery. Provider activation and packaging remain gated.
+
+Earlier checkpoints follow.
+
 AGENT-01 recorded four hosted runs and the exact overlap graph. AGENT-02 checked the Windows and Linux diagnostics. Desktop QA still owns real folder selection and installed-package checks. Backend security owns live vault conformance, migration and redacted egress.
 
 [Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)

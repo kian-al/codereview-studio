@@ -1,5 +1,11 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+## [Integrated desktop checkpoint](INTEGRATION.md)
+
+The combined candidate exposes diagnostic health, storage and a display-only folder picker. Browser fixtures and offline policy tests do not establish native review functionality.
+
+Earlier checkpoints follow.
+
 Fifteen reviewed feature heads are published. No PR was found. Windows and Linux passed the diagnostic at a8f6a7e. macOS built and passed direct sidecar recovery at ed05f76 but has no verified WebView launch. The production security and release gates are open.
 
 [Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)

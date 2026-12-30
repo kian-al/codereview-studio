@@ -1,5 +1,11 @@
 # Engineering handoff
 
+## [Integrated desktop checkpoint](INTEGRATION.md)
+
+Resume from the integrated candidate and verify refs before continuing. Preserve the private baseline. Obtain independent review of any correction before another push. Human approval controls integration and release.
+
+Earlier checkpoints follow.
+
 Resume from the published delivery branch and inspect its exact HEAD. Check remote PR refs and the latest attempt of run 52604522145. Keep the original draft separate. The published desktop head is a8f6a7e and the independent credential head is 230ad3a. Their shared test change is identical. Never publish private main or the rejected checkout.
 
 [Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)

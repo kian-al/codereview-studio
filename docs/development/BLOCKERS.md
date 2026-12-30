@@ -1,5 +1,11 @@
 # Active blockers
 
+## [Integrated desktop checkpoint](INTEGRATION.md)
+
+Windows QA needs a trusted interactive Windows 11 build and operator. Hosted runner results cannot establish picker interaction. Local Cargo and Tauri are unavailable. Keep providers inactive pending store, consent and egress verification.
+
+Earlier checkpoints follow.
+
 The owner can rerun macOS job 162778705854 in run 52604522145 (integration rerun denied with HTTP 403) and create the original validation draft. No failure cause is inferred from cancellation. No automatic integration. A separate disposable OS test environment and signed Keychain identity are needed before credential activation.
 
 [Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)

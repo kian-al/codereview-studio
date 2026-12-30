@@ -1,5 +1,11 @@
 # Delivery register
 
+## [Integrated desktop checkpoint](INTEGRATION.md)
+
+Review the integrated branch as one change against develop. The individual publication rows below are historical. Avoid replaying their snapshots.
+
+Earlier checkpoints follow.
+
 This is a pre-publication snapshot. The delivery branch row identifies the parent of the register update itself. [Hosted evidence](HOSTED-EVIDENCE.md) tracks actual runner outcomes. No listed feature has been merged. All published tips received independent review limited to their described scope.
 
 Both integration branches remain at `8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764`. No PR was found at this checkpoint. Each compare link targets develop. The proposed descriptions are for draft review, not merge instructions. Earlier approvals apply only to their exact trees.

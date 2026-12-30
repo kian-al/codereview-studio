@@ -1,5 +1,11 @@
 # Release program
 
+## [Integrated desktop checkpoint](INTEGRATION.md)
+
+Milestone A is active. Finish Windows 11 picker and restart evidence, native settings, path validation and recovery before dependent production work. Preserve G2.5 before Epics 3 through 6.
+
+Earlier checkpoints follow.
+
 Record the macOS rerun on a8f6a7e and real native folder selection before Gate 2.5. Windows and Linux diagnostic launches passed. Verify isolated OS profiles before enabling credentials. Keep installation, upgrade and removal tests separate from unbundled execution.
 
 [Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)
