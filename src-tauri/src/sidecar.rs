@@ -85,7 +85,7 @@ impl Supervisor {
             // No session lock held across the correlated round trip.
             let mux = ticket.mux.clone();
             let raw = ticket.receive().await?;
-            if method.starts_with("projects.") || matches!(method, "workspace.bootstrap" | "settings.update") {
+            if method.starts_with("projects.") || matches!(method, "git.inspect" | "workspace.bootstrap" | "settings.update") {
                 if crate::projects::validate(method, &raw) {
                     return Ok(raw);
                 }

@@ -84,6 +84,12 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
       assert.ok(id);
       if (launch===1) projectId=id;
       else { assert.equal(picks,0); assert.equal(id,projectId); }
+      if (launch===2) git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid',
+        '-c','commit.gpgsign=false','commit','--allow-empty','-m','Advance');
+      await item('check-repository').click();
+      await item('repository-health').waitFor({timeout:5000});
+      assert.equal(await item('repository-health').getAttribute('data-head-sha'),git('rev-parse','HEAD'));
+      assert.equal(await item('repository-health').getAttribute('data-changed'),String(launch===2));
       assert.match(await item('git-status').textContent(), /\d+\.\d+\.\d+/);
       if (launch===1) {
         await item('project-instructions').fill('password=fixture');

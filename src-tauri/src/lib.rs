@@ -26,7 +26,7 @@ async fn rpc_call(
             }
             state.call(&method, params).await
         }
-        "workspace.bootstrap" | "settings.update" | "projects.updateInstructions" => {
+        "git.inspect" | "workspace.bootstrap" | "settings.update" | "projects.updateInstructions" => {
             if !projects::accepts(&method, &params) {
                 return Err(Fault::new(-32602, "Invalid parameters"));
             }

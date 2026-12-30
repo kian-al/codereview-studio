@@ -12,14 +12,14 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX = ROOT / "docs/architecture/BACKEND-PARITY-MATRIX.md"
-SHARED = {"workspace.bootstrap", "settings.update", "projects.updateInstructions", "system.initialize", "system.health", "system.shutdown", "projects.list"}
+SHARED = {"git.inspect", "workspace.bootstrap", "settings.update", "projects.updateInstructions", "system.initialize", "system.health", "system.shutdown", "projects.list"}
 EXTRA = {"storage.status", "system.cancel", "projects.inspect", "projects.register"}
 FIXTURE = "projects.createFixtureRepo"
 # Never derive probes from new documentation or send provider parameters.
 MISSING = """
 projects.importLocal projects.refreshDiff projects.syncRemote
 projects.reindex projects.detectStale projects.updateBranch
-git.inspect rules.discover rules.toggle rules.upsert rules.delete reviews.run
+rules.discover rules.toggle rules.upsert rules.delete reviews.run
 findings.updateStatus comments.add providers.update providers.setSecret
 providers.deleteSecret providers.testConnection providers.listModels
 privacy.setConsent jobs.list jobs.cancel prs.getDiff intelligence.getProjectGraph
@@ -50,7 +50,7 @@ def audit(host):
                 assert line.endswith(b"\n") and len(line) <= 4097, method
                 frame = json.loads(line)
                 assert frame["jsonrpc"] == "2.0" and frame["id"] == sequence, method
-                if method == "projects.updateInstructions":
+                if method in ("projects.updateInstructions", "git.inspect"):
                     assert frame["error"]["code"] == -32001, method
                     return
                 if method in SHARED:
@@ -65,7 +65,7 @@ def audit(host):
                 assert hello["protocolVersion"] == "1.0" and hello["maxFrameBytes"] == 4096
                 assert hello["osCredentialBackend"] == "unavailable"
                 capabilities = hello["capabilities"]
-                assert len(capabilities) == 10 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
+                assert len(capabilities) == 11 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
                     "Capability drift. Stop and review before any further calls."
                 )
                 health = call("system.health")
@@ -84,6 +84,7 @@ def audit(host):
                 # Verify routing without registering a repository. Browser tests cover a real save.
                 call("projects.updateInstructions", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b",
                      instructions="Only a fixture")
+                call("git.inspect", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b")
                 call(FIXTURE)
                 for method in MISSING:
                     call(method)

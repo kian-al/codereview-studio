@@ -105,6 +105,7 @@ pub fn accepts(method: &str, value: &Value) -> bool {
             _ => false,
         }),
         "settings.update" => limits(value),
+        "git.inspect" => fields.len() == 1 && project_id(&value["projectId"]),
         "projects.updateInstructions" => fields.len() == 2 && project_id(&value["projectId"])
             && instructions(&value["instructions"]),
         _ => false,
@@ -132,6 +133,12 @@ fn workspace(value: &Value) -> bool {
 
 pub fn validate(method: &str, value: &Value) -> bool {
     match method {
+        "git.inspect" => value.as_object().is_some_and(|o| o.len() == 4 && o.contains_key("branch"))
+            && project_id(&value["projectId"]) && value["changed"].is_boolean()
+            && value["headSha"].as_str().is_some_and(|sha| matches!(sha.len(), 40 | 64)
+                && sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
+            && (value["branch"].is_null() || value["branch"].as_str().is_some_and(|s|
+                (1..=255).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/-".contains(&b)))),
         "workspace.bootstrap" => workspace(value),
         "settings.update" | "projects.updateInstructions" => accepts(method, value),
         "projects.list" => value.as_object().is_some_and(|o| o.len() == 1)
@@ -147,6 +154,17 @@ pub fn validate(method: &str, value: &Value) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn inspect_only_accepts_ids_and_bounded_results() {
+        let id = "0194ffae-91a2-7f12-a920-e0dc12056c4b";
+        assert!(accepts("git.inspect", &json!({"projectId":id})));
+        assert!(!accepts("git.inspect", &json!({"projectId":id,"path":"."})));
+        let mut data = json!({"projectId":id,"headSha":"a".repeat(40),"branch":null,"changed":false});
+        assert!(validate("git.inspect", &data));
+        data["branch"] = json!("https://example.invalid");
+        assert!(!validate("git.inspect", &data));
+    }
 
     #[test]
     fn workspace_limits_and_unexpected_fields_fail_closed() {

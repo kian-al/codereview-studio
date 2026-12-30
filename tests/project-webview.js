@@ -36,6 +36,9 @@
     find('project-sha')?.textContent.includes(sha) &&
     find('saved-description')?.textContent.includes(description));
   if (!/\d+\.\d+\.\d+/.test(find('git-status')?.textContent)) throw new Error('Missing Git version');
+  find('check-repository').click();
+  await until(() => find('repository-health')?.dataset.headSha === sha &&
+    find('repository-health').dataset.changed === 'false');
   const edit = (id, value) => {
     const field = find(id);
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
