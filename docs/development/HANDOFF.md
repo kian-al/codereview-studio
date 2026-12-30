@@ -1,5 +1,11 @@
 # Engineering handoff
 
+Resume from the published delivery branch and inspect its exact HEAD. Check remote PR refs and the latest attempt of run 52604522145. Keep the original draft separate. The published desktop head is a8f6a7e and the independent credential head is 230ad3a. Their shared test change is identical. Never publish private main or the rejected checkout.
+
+[Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)
+
+## Earlier checkpoint
+
 Resume from crs-delivery on codex/delivery-next. Verify git status, git worktree list, remote PR refs and the exact native-validation head before runner diagnostics. Use crs-desktop, crs-credentials and crs-consent for isolated checks. Keep the private workspace untouched.
 
 [Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.

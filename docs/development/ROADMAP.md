@@ -1,5 +1,11 @@
 # Release program
 
+Record the macOS rerun on a8f6a7e and real native folder selection before Gate 2.5. Windows and Linux diagnostic launches passed. Verify isolated OS profiles before enabling credentials. Keep installation, upgrade and removal tests separate from unbundled execution.
+
+[Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)
+
+## Earlier checkpoint
+
 Preserve the original draft head. Test the folder and protocol branches on approved native runners. Validate OS adapters and integrate the consent policy into an actual redacted dispatch path only after independent review. Require platform-specific smoke and uninstall evidence before release.
 
 [Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.

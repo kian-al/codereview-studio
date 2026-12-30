@@ -1,5 +1,11 @@
 # Candidate delivery and evidence
 
+The eight additional authorized branches are published. The owner authorized disclosure of the reviewed histories. Use the register for the current graph, reviews, published references, exact draft comparisons and proposed descriptions. The older evidence below applies to its named revisions only.
+
+[Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)
+
+## Earlier checkpoint
+
 ## Integration order
 
 The public base for this comparison is `8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764`. All listed candidates descend from it. Check the current base and head again before delivery. No branch in this plan is approved for automatic integration.
@@ -26,7 +32,7 @@ To reproduce, compare merge bases and intersect the path sets returned by `git d
 
 **Title** — Harden reference provider transport, repository confinement and rule authority
 
-**Base** — develop. **Head** — codex/security-boundaries. [Compare after authorized publication](https://github.com/kian-al/codereview-studio/compare/develop...codex/security-boundaries?expand=1). This branch is local. No PR was created.
+**Base** — develop. **Head** — codex/security-boundaries. [Compare published branch](https://github.com/kian-al/codereview-studio/compare/develop...codex/security-boundaries?expand=1). This branch is published. No PR was created.
 
 **Description** — Reject repository links and unapproved rule promotion, require HTTPS and validated IPv4 connections for supported cloud providers, deny redirects, mask upstream errors and disable credential persistence by default. Preserve old vault files. Gemini and unverified custom hosts remain disabled. Only synthetic loopback fixtures may use HTTP. Do not send live data through this reference backend. Include the initial failing tests and the public-first mixed DNS case.
 
@@ -44,4 +50,4 @@ Windows, Node 24.11.1 and .NET SDK 10.0.401. Each checkout is a sibling of the o
 
 ## Hosted handoff
 
-The last GitHub PR search, Git remote PR refs and workflow query had no matching PR or run. The owner should open the [original draft](https://github.com/kian-al/codereview-studio/compare/develop...codex/native-validation?expand=1). Preserve 58592ea for the first run. AGENT-01 must record its head and runner logs, first failed step, artifact hashes and exact platform information. Linux and macOS compilation alone will not cover application smoke tests. Require AGENT-02 review on every corrected SHA. No monitor runs after the session.
+At the earlier recovery checkpoint the original draft had no matching run. The owner should open the [original draft](https://github.com/kian-al/codereview-studio/compare/develop...codex/native-validation?expand=1). Preserve 58592ea for the first run. AGENT-01 must record its head and runner logs, first failed step, artifact hashes and exact platform information. Linux and macOS compilation alone will not cover application smoke tests. Require AGENT-02 review on every corrected SHA. No monitor runs after the session.

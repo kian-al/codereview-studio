@@ -1,5 +1,11 @@
 # Active blockers
 
+The owner can rerun macOS job 162778705854 in run 52604522145 (integration rerun denied with HTTP 403) and create the original validation draft. No failure cause is inferred from cancellation. No automatic integration. A separate disposable OS test environment and signed Keychain identity are needed before credential activation.
+
+[Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)
+
+## Earlier checkpoint
+
 Owner action remains the original native draft. AGENT-TAURI needs authorized Rust runners. AGENT-DOTNET needs isolated OS vault fixtures and an approved grant lifetime. Low C drive space restricts fresh frontend builds. AGENT-02 must review execution before any integration.
 
 [Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.

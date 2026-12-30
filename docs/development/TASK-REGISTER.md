@@ -1,5 +1,11 @@
 # Task register
 
+AGENT-01 recorded four hosted runs and the exact overlap graph. AGENT-02 checked the Windows and Linux diagnostics. Desktop QA still owns real folder selection and installed-package checks. Backend security owns live vault conformance, migration and redacted egress.
+
+[Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)
+
+## Earlier checkpoint
+
 Folder selection 3cc7036 awaits native tests. Credential policy 0d1279f awaits OS adapters, end-to-end redaction and cross-process verification. Inventory checker e160c85 awaits genuine signed artifacts. The owner has the original draft action.
 
 [Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.

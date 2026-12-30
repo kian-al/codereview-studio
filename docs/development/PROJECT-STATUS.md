@@ -1,5 +1,11 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+Fifteen reviewed feature heads are published. No PR was found. Windows and Linux passed the diagnostic at a8f6a7e. macOS built and passed direct sidecar recovery at ed05f76 but has no verified WebView launch. The production security and release gates are open.
+
+[Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)
+
+## Earlier checkpoint
+
 The folder chooser, offline consent and credential policies and release inventory checks have scoped approval. The new suites passed 4 client, 17 Windows .NET and 13 synthetic inventory tests. No hosted run, native execution or production security approval.
 
 [Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.
