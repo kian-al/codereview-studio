@@ -13,6 +13,7 @@ public sealed class StorageRefusedException(StorageIssue issue) : Exception
 public static class WorkspaceStore
 {
     private const string Startup = "CREATE TABLE startup(id INTEGER PRIMARY KEY CHECK(id=1), launches INTEGER NOT NULL)";
+    internal const string CurrentProjects = WorkspaceCore.Projects;
     internal const string Projects = """
         CREATE TABLE projects(
             id TEXT PRIMARY KEY NOT NULL,
@@ -54,7 +55,7 @@ public static class WorkspaceStore
         {
             db.Open();
             using var cmd = db.CreateCommand();
-            cmd.CommandText = "PRAGMA trusted_schema=OFF;";
+            cmd.CommandText = "PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000;";
             cmd.ExecuteNonQuery();
             return db;
         }
@@ -67,6 +68,7 @@ public static class WorkspaceStore
         // unverified original. Only SQLite's disposable copy may be touched here.
         var stamp = CatalogSnapshot.Fingerprint(path);
         bool fresh = stamp.Length == 0;
+        long expectedVersion = 2;
         if (fresh)
         {
             var stage = path + "." + Guid.NewGuid().ToString("N") + ".new";
@@ -75,9 +77,10 @@ public static class WorkspaceStore
             {
                 using var cmd = seed.CreateCommand();
                 cmd.Transaction = tx;
-                cmd.CommandText = Startup + "; INSERT INTO startup VALUES(1,1);" +
-                    Projects + "; PRAGMA user_version=1;";
+                cmd.CommandText = Startup + "; INSERT INTO startup VALUES(1,1);";
                 cmd.ExecuteNonQuery();
+                WorkspaceCore.Apply(cmd, false);
+                Inspect(cmd);
                 tx.Commit();
             }
             if (CatalogSnapshot.Fingerprint(path).Length != 0) throw new StorageRefusedException(StorageIssue.Changed);
@@ -95,7 +98,8 @@ public static class WorkspaceStore
                     using var check = copy.CreateCommand();
                     check.CommandText = "PRAGMA query_only=ON";
                     check.ExecuteNonQuery();
-                    Inspect(check);
+                    expectedVersion = Inspect(check);
+                    if (expectedVersion < 2) Backup(copy, path, expectedVersion);
                 }
                 catch (SqliteException) { throw new StorageRefusedException(StorageIssue.Malformed); }
             }
@@ -111,10 +115,11 @@ public static class WorkspaceStore
             using var tx = db.BeginTransaction();
             cmd.Transaction = tx;
             var version = Inspect(cmd);
-            if (version == 0)
+            if (version != expectedVersion) throw new StorageRefusedException(StorageIssue.Changed);
+            if (version < 2)
             {
-                cmd.CommandText = Projects + "; PRAGMA user_version=1;";
-                cmd.ExecuteNonQuery();
+                WorkspaceCore.Apply(cmd, version == 1);
+                Inspect(cmd);
             }
             if (!fresh)
             {
@@ -153,11 +158,27 @@ public static class WorkspaceStore
         return legacyNode ? StorageIssue.LegacyNode : StorageIssue.LegacyDotNet;
     }
 
+    // Create the backup from the checked snapshot, never from an unvalidated original.
+    private static void Backup(SqliteConnection copy, string path, long version)
+    {
+        var stage = path + "." + Guid.NewGuid().ToString("N") + ".bak";
+        using (var backup = Connect(stage, create: true))
+        {
+            copy.BackupDatabase(backup);
+            using var check = backup.CreateCommand();
+            check.CommandText = "PRAGMA journal_mode=DELETE";
+            if (check.ExecuteScalar() is not "delete" || Inspect(check) != version)
+                throw new StorageRefusedException(StorageIssue.Malformed);
+        }
+        // Preserve any existing backup. On a later attempt the unique backup remains.
+        if (!File.Exists(path + ".bak")) File.Move(stage, path + ".bak", overwrite: false);
+    }
+
     private static long Inspect(SqliteCommand cmd)
     {
         cmd.CommandText = "PRAGMA user_version";
         long version = (long)cmd.ExecuteScalar()!;
-        if (version > 1) throw new StorageRefusedException(StorageIssue.Newer);
+        if (version > 2) throw new StorageRefusedException(StorageIssue.Newer);
         if (version < 0) throw new StorageRefusedException(StorageIssue.Unsupported);
         cmd.CommandText = "SELECT name,sql FROM sqlite_schema WHERE sql IS NOT NULL";
         var definitions = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -167,9 +188,10 @@ public static class WorkspaceStore
                 if (!definitions.TryAdd(rows.GetString(0), rows.GetString(1)))
                     throw new StorageRefusedException(StorageIssue.Unrecognized);
         }
-        if (definitions.ContainsKey("schema_migrations"))
+        if (version < 2 && definitions.ContainsKey("schema_migrations"))
             throw new StorageRefusedException(ClassifyLegacy(cmd));
-        if (definitions.Count != version + 1 || definitions.GetValueOrDefault("startup") != Startup ||
+        if (version == 2) WorkspaceCore.Verify(cmd, definitions);
+        if ((version < 2 && definitions.Count != version + 1) || definitions.GetValueOrDefault("startup") != Startup ||
             (version == 1 && definitions.GetValueOrDefault("projects")?.ReplaceLineEndings("\n") != Projects.ReplaceLineEndings("\n")))
             throw new StorageRefusedException(StorageIssue.Unrecognized);
         cmd.CommandText = "PRAGMA integrity_check(1)";
