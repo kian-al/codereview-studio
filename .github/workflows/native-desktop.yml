@@ -1,7 +1,7 @@
 name: Native desktop verification
 on:
   push:
-    branches: [codex/desktop-next, codex/integrated-desktop]
+    branches: [codex/desktop-next, codex/integrated-desktop, codex/project-shell]
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
@@ -86,8 +86,7 @@ jobs:
         run: |
           cargo test --manifest-path src-tauri/Cargo.toml
           cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-          flags=()
-          if [[ "$RUNNER_OS" != Windows ]]; then flags=(--features ci-webview); fi
+          flags=(--features ci-webview)
           npm exec --yes --package=@tauri-apps/cli@2.13.1 -- tauri build --no-bundle "${flags[@]}"
           # Verification layout only. Stage native SQLite beside the sidecar.
           case "$RID" in
@@ -108,6 +107,11 @@ jobs:
           if command -v sha256sum >/dev/null; then hashcmd=(sha256sum); else hashcmd=(shasum -a 256); fi
           "${hashcmd[@]}" "src-tauri/target/release/codereview-studio-desktop$EXT" "src-tauri/target/release/codereview-backend$EXT" "publish/$sqlite" > evidence/binaries.sha256
           cp src-tauri/Cargo.lock evidence/
+      - name: Create isolated local project
+        run: |
+          py=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then py=python; fi
+          "$py" tests/project_fixture.py
       - name: Check real Linux and macOS WebView restart
         if: runner.os != 'Windows'
         run: |
@@ -120,15 +124,19 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = Resolve-Path src-tauri/target/release/codereview-studio-desktop.exe
-          function Test-DesktopLaunch {
+          . ./tests/select-fixture.ps1
+          function Test-DesktopLaunch([bool]$Select) {
+            $submitted = $false
             $app = Start-Process -FilePath $exe -PassThru
             try {
               $deadline = [DateTime]::UtcNow.AddSeconds(75)
               do {
                 Start-Sleep -Milliseconds 250
                 $app.Refresh()
+                if ($Select -and !$submitted) { $submitted = Select-FixtureFolder $app.Id }
                 if ($app.HasExited) { throw 'Desktop exited before validation' }
                 if ($app.MainWindowTitle -match '^CRS verified ([1-9][0-9]*)$') {
+                  if ($Select -and !$submitted) { throw 'Native picker did not run' }
                   $count = [long]$Matches[1]
                   $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($app.Id) AND Name = 'codereview-backend.exe'")
                   if ($children.Count -ne 1) { throw 'Expected one supervised host' }
@@ -144,10 +152,15 @@ jobs:
               if (!$app.HasExited) { $app.Kill($true) }
             }
           }
-          $before = Test-DesktopLaunch
-          $after = Test-DesktopLaunch
+          $before = Test-DesktopLaunch $true
+          $after = Test-DesktopLaunch $false
           if ($after -ne ($before + 1)) { throw 'SQLite launch counter did not persist' }
           "Launch counts $before and $after" | Set-Content evidence/windows-smoke.txt
+      - name: Cross-check persisted project after restart
+        run: |
+          py=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then py=python; fi
+          "$py" tests/project_database.py | tee evidence/projects.txt
       - name: Report failed verification
         if: failure()
         run: echo "::error::Native validation failed on $RID. Inspect the first failed step."

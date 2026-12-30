@@ -57,8 +57,9 @@ function Test-Launch([bool]$CheckPicker) {
         if ($child.Path -ne $backend) { throw 'Unexpected sidecar path' }
         if ($CheckPicker) {
             Confirm-Observation 'Choose folder, cancel the native dialog and verify "Selection cancelled."' 'CANCELLED'
-            Confirm-Observation 'Choose folder again, select an empty local folder and verify "Folder selected. No files imported."' 'SELECTED'
+            Confirm-Observation 'Choose folder again, select a disposable local Git repository with a commit, check its HEAD, enter a description and confirm import' 'SELECTED'
         }
+        if (!$CheckPicker) { Confirm-Observation 'Verify the project and description were restored.' 'RESTORED' }
         $app.Refresh()
         $current = @(Get-CimInstance Win32_Process -Filter $filter)
         if ($current.Count -ne 1 -or $current[0].ProcessId -ne $child.Id -or $child.HasExited -or
@@ -90,6 +91,7 @@ if ($os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000 -or
 }
 Confirm-Observation 'Confirm an isolated test profile and trusted diagnostic build.' 'START'
 $first = Test-Launch $true
+Confirm-Observation 'On the next launch verify the saved project and description before closing.' 'READY'
 $second = Test-Launch $false
 if ($second.launchCount -ne ($first.launchCount + 1)) { throw 'Unexpected SQLite restart count' }
 Assert-Build
@@ -101,6 +103,6 @@ Assert-Build
     commit = $Commit
     desktopSha256 = $DesktopHash
     backendSha256 = $BackendHash
-    operatorConfirmed = @('picker cancelled', 'empty folder selected')
+    operatorConfirmed = @('picker cancelled', 'local Git repository imported')
     launches = @($first, $second)
 } | ConvertTo-Json -Depth 4
