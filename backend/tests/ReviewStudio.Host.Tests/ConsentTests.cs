@@ -9,6 +9,27 @@ public sealed class ConsentTests : IDisposable
     private readonly SqliteConnection db = new("Data Source=:memory:;Foreign Keys=True");
     private readonly Guid project = Guid.CreateVersion7();
     private readonly Endpoint endpoint = Endpoint.Resolve("openai");
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class ObservedLedger(SqliteConsentLedger inner) : IConsentLedger
+    {
+        public List<Permissions> Reads { get; } = [];
+        public void Record(Guid? scope, Endpoint target, Permissions flags, DateTimeOffset now) =>
+            inner.Record(scope, target, flags, now);
+        public Permissions Read(Guid id, Endpoint target, DateTimeOffset now, TimeSpan lifetime)
+        {
+            var flags = inner.Read(id, target, now, lifetime);
+            Reads.Add(flags);
+            return flags;
+        }
+    }
+
+    private readonly TestClock clock = new();
+    private readonly ObservedLedger ledger;
     private readonly TransmissionPolicy policy;
     private readonly List<string> sent = [];
 
@@ -20,7 +41,8 @@ public sealed class ConsentTests : IDisposable
             ConsentSchema.Migration;
         cmd.Parameters.AddWithValue("$id", project.ToString("D"));
         cmd.ExecuteNonQuery();
-        policy = new(new SqliteConsentLedger(db), TimeProvider.System, TimeSpan.FromMinutes(10));
+        ledger = new(new SqliteConsentLedger(db));
+        policy = new(ledger, clock, TimeSpan.FromMinutes(10));
     }
 
     private bool Attempt(bool local = false) => policy.TryDispatch(project, endpoint, local,
@@ -47,7 +69,13 @@ public sealed class ConsentTests : IDisposable
     public void OverrideRevokeAndRetryUseCurrentDatabaseState()
     {
         Decide(null, true, true);
-        Assert.True(Attempt());
+        var dispatched = Attempt();
+        var expected = new Permissions(true, true);
+        Assert.NotEmpty(ledger.Reads);
+        Assert.Equal(expected, ledger.Reads[0]);
+        Assert.True(ledger.Reads.Count == 2, "Benign fixture rejected before the second consent read. Check source screening.");
+        Assert.Equal(expected, ledger.Reads[1]);
+        Assert.True(dispatched);
         Assert.True(Attempt(true));
         Decide(project, true, false);
         Assert.True(Attempt());
@@ -92,13 +120,24 @@ public sealed class ConsentTests : IDisposable
     }
 
     [Fact]
+    public void GrantExpiresAtExactLifetime()
+    {
+        Decide(project, true, true);
+        clock.Now = clock.Now.AddMinutes(10).AddTicks(-1);
+        Assert.True(Attempt());
+        clock.Now = clock.Now.AddTicks(1);
+        Assert.False(Attempt());
+        Assert.Equal(new[] { "memory" }, sent);
+    }
+
+    [Fact]
     public void ExpiredProjectDecisionNeverFallsBackToGlobal()
     {
         Decide(null, true, true);
         Decide(project, true, true);
         using var cmd = db.CreateCommand();
         cmd.CommandText = "UPDATE transmission_consents SET granted_at = $old WHERE scope = 'project'";
-        cmd.Parameters.AddWithValue("$old", DateTimeOffset.UtcNow.AddHours(-1).ToString("O"));
+        cmd.Parameters.AddWithValue("$old", clock.Now.AddHours(-1).ToString("O"));
         cmd.ExecuteNonQuery();
         Assert.False(Attempt());
         Assert.Empty(sent);
@@ -120,7 +159,7 @@ public sealed class ConsentTests : IDisposable
     public async Task RevocationIsSerializedAgainstDispatchStartAcrossPolicyInstances()
     {
         Decide(project, true, true);
-        var other = new TransmissionPolicy(new SqliteConsentLedger(db), TimeProvider.System, TimeSpan.FromMinutes(10));
+        var other = new TransmissionPolicy(new SqliteConsentLedger(db), clock, TimeSpan.FromMinutes(10));
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         using var started = new ManualResetEventSlim();
