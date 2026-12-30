@@ -82,7 +82,7 @@ jobs:
           py=python3
           if [[ "$RUNNER_OS" == Windows ]]; then py=python; fi
           "$py" tests/unknown_schema_acceptance.py "publish/codereview-backend$EXT" | tee evidence/schema-refusal.txt
-          "$py" tests/storage_acceptance.py "publish/codereview-backend$EXT" | tee evidence/storage-acceptance.txt
+          "$py" tests/storage_acceptance.py "publish/codereview-backend$EXT" 2>&1 | tee evidence/storage-acceptance.txt
           "$py" tests/sidecar_smoke.py "publish/codereview-backend$EXT" | tee evidence/sidecar-smoke.txt
       - name: Check Rust and compile project verification WebView
         run: |
