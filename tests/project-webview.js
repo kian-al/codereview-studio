@@ -15,6 +15,11 @@
   const launchCount = Number(find('choose-folder').dataset.launchCount);
   if (launchCount === 1) {
     if (find('project-card')) throw new Error('Expected empty profile');
+    if (navigator.userAgent.includes('Windows')) {
+      find('choose-folder').click();
+      await until(() => find('project-status')?.textContent === 'Selection cancelled.');
+      if (find('project-card') || find('pending-sha')) throw new Error('Cancel retained a project');
+    }
     find('choose-folder').click();
     await until(() => find('pending-sha')?.textContent.includes(sha) &&
       find('pending-name')?.textContent.includes(name));

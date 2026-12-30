@@ -82,7 +82,7 @@ jobs:
           py=python3
           if [[ "$RUNNER_OS" == Windows ]]; then py=python; fi
           "$py" tests/sidecar_smoke.py "publish/codereview-backend$EXT" | tee evidence/sidecar-smoke.txt
-      - name: Check Rust and compile production WebView
+      - name: Check Rust and compile project verification WebView
         run: |
           cargo test --manifest-path src-tauri/Cargo.toml
           cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
@@ -126,6 +126,7 @@ jobs:
           $exe = Resolve-Path src-tauri/target/release/codereview-studio-desktop.exe
           . ./tests/select-fixture.ps1
           function Test-DesktopLaunch([bool]$Select) {
+            $cancelled = $false
             $submitted = $false
             $app = Start-Process -FilePath $exe -PassThru
             try {
@@ -133,7 +134,11 @@ jobs:
               do {
                 Start-Sleep -Milliseconds 250
                 $app.Refresh()
-                if ($Select -and !$submitted) { $submitted = Select-FixtureFolder $app.Id }
+                if ($Select -and !$cancelled) {
+                  $cancelled = Select-FixtureFolder $app.Id $true
+                } elseif ($Select -and !$submitted) {
+                  $submitted = Select-FixtureFolder $app.Id $false
+                }
                 if ($app.HasExited) { throw 'Desktop exited before validation' }
                 if ($app.MainWindowTitle -match '^CRS verified ([1-9][0-9]*)$') {
                   if ($Select -and !$submitted) { throw 'Native picker did not run' }
@@ -147,7 +152,7 @@ jobs:
                   return $count
                 }
               } while ([DateTime]::UtcNow -lt $deadline)
-              throw 'No React health confirmation'
+              throw 'No React project confirmation after native picker and registration'
             } finally {
               if (!$app.HasExited) { $app.Kill($true) }
             }
