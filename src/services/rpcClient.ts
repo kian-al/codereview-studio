@@ -105,7 +105,7 @@ function validProject(value: unknown): value is RegisteredProject {
     && 'description' in value && typeof value.description === 'string' && value.description.length <= 256;
 }
 
-async function projectRequest(method: 'projects.inspect' | 'projects.register' | 'projects.list', params: Record<string, string>) {
+async function projectRequest(method: 'projects.inspect' | 'projects.register' | 'projects.list' | 'workspace.bootstrap' | 'settings.update' | 'projects.updateInstructions', params: Record<string, string | number>) {
   const bridge = typeof window !== 'undefined' && window.__TAURI_INTERNALS__;
   if (!bridge) throw new Error('Native runtime required');
   return bridge.invoke('rpc_call', { method, params });
@@ -134,4 +134,61 @@ export async function discardRepositorySelection(): Promise<void> {
   const bridge = window.__TAURI_INTERNALS__;
   if (!bridge) throw new Error('Native runtime required');
   await bridge.invoke<void>('discard_repository_selection', {});
+}
+
+export interface ReviewLimits { tokenBudget: number; maxConcurrency: number }
+export interface WorkspaceProject extends RegisteredProject { instructions: string }
+
+function validLimits(value: unknown): value is ReviewLimits {
+  return !!value && typeof value === 'object'
+    && 'tokenBudget' in value && typeof value.tokenBudget === 'number' && Number.isInteger(value.tokenBudget)
+    && value.tokenBudget >= 1000 && value.tokenBudget <= 200000
+    && 'maxConcurrency' in value && typeof value.maxConcurrency === 'number' && Number.isInteger(value.maxConcurrency)
+    && value.maxConcurrency >= 1 && value.maxConcurrency <= 8;
+}
+
+export async function bootstrapWorkspace() {
+  const summaries: WorkspaceProject[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  do {
+    const page: unknown = await projectRequest('workspace.bootstrap', cursor ? {cursor, limit: 50} : {limit: 50});
+    if (!page || typeof page !== 'object' || !('protocolVersion' in page) || page.protocolVersion !== '1.0'
+      || !('runtime' in page) || !page.runtime || typeof page.runtime !== 'object'
+      || !('gitAvailable' in page.runtime) || typeof page.runtime.gitAvailable !== 'boolean'
+      || !('gitVersion' in page.runtime) || !(page.runtime.gitVersion === null || typeof page.runtime.gitVersion === 'string' && /^\d+(?:\.\d+)+$/.test(page.runtime.gitVersion))
+      || !('consents' in page) || !Array.isArray(page.consents) || page.consents.length !== 0
+      || !('settings' in page) || !validLimits(page.settings)
+      || !('summaries' in page) || !Array.isArray(page.summaries) || page.summaries.length > 50
+      || !('nextCursor' in page)) throw new Error('Invalid workspace response');
+    for (const item of page.summaries) {
+      if (!validProject(item) || !('instructions' in item) || typeof item.instructions !== 'string'
+        || item.instructions.length > 2000 || seen.has(item.projectId) || summaries.length >= 100)
+        throw new Error('Invalid project summary');
+      seen.add(item.projectId);
+      summaries.push({...item, instructions: item.instructions});
+    }
+    if (page.nextCursor === null) return {
+      summaries, settings: page.settings,
+      git: page.runtime.gitAvailable ? page.runtime.gitVersion || 'Available' : 'Unavailable',
+    };
+    if (!page.summaries.length || typeof page.nextCursor !== 'string' || !/^[a-f0-9]{32}$/.test(page.nextCursor) || page.nextCursor === cursor)
+      throw new Error('Invalid workspace pagination');
+    cursor = page.nextCursor;
+  } while (true);
+}
+
+export async function updateLimits(limits: ReviewLimits) {
+  if (!validLimits(limits)) throw new Error('Invalid limits');
+  const saved = await projectRequest('settings.update', {...limits});
+  if (!validLimits(saved) || saved.tokenBudget !== limits.tokenBudget || saved.maxConcurrency !== limits.maxConcurrency)
+    throw new Error('Settings not confirmed');
+  return saved;
+}
+
+export async function updateInstructions(projectId: string, instructions: string) {
+  if (instructions.length > 2000) throw new Error('Instructions too long');
+  const result = await projectRequest('projects.updateInstructions', {projectId, instructions});
+  if (!result || typeof result !== 'object' || !('projectId' in result) || result.projectId !== projectId
+    || !('instructions' in result) || result.instructions !== instructions) throw new Error('Instructions not confirmed');
 }

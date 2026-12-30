@@ -3,15 +3,20 @@ import { FolderPlus } from 'lucide-react';
 import { Button, EmptyState, GitHostBadge, Modal } from '../../components/ui/Primitives';
 import { inspectNativeStorage } from '../../services/nativeStorage';
 import {
-  discardRepositorySelection, inspectRepository, listRepositories, pickNativeFolder, registerRepository, signalStorageReady,
-  type RegisteredProject, type RepositoryPreview,
+  discardRepositorySelection, inspectRepository, bootstrapWorkspace, updateInstructions, updateLimits, pickNativeFolder, registerRepository, signalStorageReady,
+  type ReviewLimits, type WorkspaceProject, type RepositoryPreview,
 } from '../../services/rpcClient';
 import { ProjectsHeader } from './ProjectsHeader';
 
 type Pending = RepositoryPreview & { repoPath: string };
 
 export default function NativeProjectsView() {
-  const [projects, setProjects] = useState<RegisteredProject[]>([]);
+  const [projects, setProjects] = useState<WorkspaceProject[]>([]);
+  const [limits, setLimits] = useState<ReviewLimits>();
+  const [editing, setEditing] = useState(false);
+  const [limitsError, setLimitsError] = useState(false);
+  const [git, setGit] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [selectedId, select] = useState('');
   const [pending, setPending] = useState<Pending>();
   const [description, describe] = useState('');
@@ -27,9 +32,11 @@ export default function NativeProjectsView() {
     async function restore() {
       try {
         const storage = await inspectNativeStorage();
-        const rows = await listRepositories();
+        const workspace = await bootstrapWorkspace();
         if (!active) return;
-        setProjects(rows);
+        setProjects(workspace.summaries);
+        setLimits(workspace.settings);
+        setGit(workspace.git);
         setLaunch(storage.launchCount);
         report('Local workspace ready.');
       } catch {
@@ -69,7 +76,10 @@ export default function NativeProjectsView() {
     setBusy(true);
     try {
       const saved = await registerRepository(pending.repoPath, pending.headSha, description.trim());
-      setProjects(rows => [saved, ...rows.filter(p => p.projectId !== saved.projectId)]);
+      setProjects(rows => [
+        {...saved, instructions: rows.find(p => p.projectId === saved.projectId)?.instructions ?? ''},
+        ...rows.filter(p => p.projectId !== saved.projectId),
+      ]);
       select(saved.projectId);
       report(projects.some(p => p.projectId === saved.projectId)
         ? 'Project settings and commit updated locally.' : 'Project saved locally.');
@@ -97,19 +107,59 @@ export default function NativeProjectsView() {
     }
   }
 
+  async function saveInstructions() {
+    if (!selected || busy) return;
+    const id = selected.projectId;
+    const text = drafts[id] ?? selected.instructions;
+    setBusy(true);
+    try {
+      await updateInstructions(id, text);
+      setProjects(rows => rows.map(row => row.projectId === id ? {...row, instructions: text} : row));
+      report('Project instructions saved locally.');
+    } catch {
+      report('Instructions could not be saved. Check the text for sensitive information.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveLimits(form: HTMLFormElement) {
+    if (busy) return;
+    const fields = new FormData(form);
+    setBusy(true);
+    try {
+      setLimits(await updateLimits({
+        tokenBudget: Number(fields.get('budget')),
+        maxConcurrency: Number(fields.get('concurrency')),
+      }));
+      setEditing(false);
+      report('Review limits saved locally.');
+    } catch {
+      setLimitsError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fieldClass = 'block mt-1 w-full rounded border border-[var(--crs-border-strong)] bg-[var(--crs-surface)] p-2';
   return <main className="h-dvh flex flex-col overflow-y-auto bg-[var(--crs-bg)] text-[var(--crs-text-primary)]">
     <ProjectsHeader subtitle="Manage local Git repositories and their saved commit references."
       actions={launch
-        ? <Button variant="primary" size="sm" onClick={choose} disabled={busy}
+        ? <div className="flex items-center gap-2">
+          <span className="text-xs text-[var(--crs-text-secondary)]" data-testid="git-status">Git · {git}</span>
+          <Button size="sm" disabled={busy} data-testid="review-limits"
+            onClick={() => { setLimitsError(false); setEditing(true); }}>Review limits</Button>
+          <Button variant="primary" size="sm" onClick={choose} disabled={busy}
             data-testid="choose-folder" data-launch-count={launch}>
             <FolderPlus className="size-4" /> Choose folder
           </Button>
+        </div>
         : <Button disabled={busy} onClick={() => { setBusy(true); retry(n => n + 1); }}>Retry</Button>} />
     <p role="status" data-testid="project-status" className="px-6 py-3 text-xs text-[var(--crs-text-secondary)]">{status}</p>
     {selected ? <div className="grid lg:grid-cols-12 border-t border-[var(--crs-border)]">
       <div className="lg:col-span-5 bg-[var(--crs-nav-bg)] divide-y divide-[var(--crs-border)]">
         {projects.map(p => <button key={p.projectId} type="button" aria-current={p === selected}
-          onClick={() => select(p.projectId)}
+          disabled={busy} onClick={() => select(p.projectId)}
           className="flex items-center gap-2 w-full px-4 py-3.5 text-left hover:bg-[var(--crs-hover)] aria-current:bg-[var(--crs-active-row)]">
           <GitHostBadge host="local" showLabel={false} />
           <span className="truncate text-[13px] font-semibold">{p.name}</span>
@@ -123,11 +173,38 @@ export default function NativeProjectsView() {
         <p data-testid="saved-description" className="text-sm">{selected.description}</p>
         <h3 className="text-sm font-semibold">Commit at import</h3>
         <code data-testid="project-sha" className="text-xs">{selected.headSha}</code>
+        <label className="block text-sm font-semibold">Project instructions
+          <textarea data-testid="project-instructions" className={fieldClass + ' font-normal'} rows={4}
+            disabled={busy} maxLength={2000} value={drafts[selected.projectId] ?? selected.instructions}
+            onChange={e => setDrafts({...drafts, [selected.projectId]: e.currentTarget.value})} />
+        </label>
+        <p className="text-xs text-[var(--crs-text-secondary)]">Saved locally for this project. Leave out credentials.</p>
+        <Button data-testid="save-instructions" size="sm" disabled={busy} onClick={saveInstructions}>
+          Save instructions
+        </Button>
       </article>
     </div> : launch && !busy && !pending && <section className="m-auto p-6 max-w-lg">
       <EmptyState title="No local repositories yet" description="Choose a Git repository to save its name, location and current commit on this device."
         actionLabel="Import Local Git Repository" onAction={choose} />
     </section>}
+    {limits && editing && <Modal open title="Review limits" onClose={() => { if (!busy) setEditing(false); }}>
+      <form className="space-y-4 text-sm" onSubmit={e => { e.preventDefault(); void saveLimits(e.currentTarget); }}>
+        <p>These limits apply to this workspace. Saving them does not start a review or send data.</p>
+        <label className="block">Token budget (1,000–200,000)
+          <input className={fieldClass} type="number" required name="budget" min={1000} max={200000}
+            data-testid="token-budget" defaultValue={limits.tokenBudget} disabled={busy} />
+        </label>
+        <label className="block">Concurrent reviews (1–8)
+          <input className={fieldClass} type="number" required name="concurrency" min={1} max={8}
+            data-testid="max-concurrency" defaultValue={limits.maxConcurrency} disabled={busy} />
+        </label>
+        {limitsError && <p role="alert">Unable to save review limits. Check the values and retry.</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={busy} data-testid="save-limits">Save limits</Button>
+        </div>
+      </form>
+    </Modal>}
     <Modal open={!!pending} title="Import local repository" onClose={cancel}>
       <div className="space-y-4 text-sm">
         <h3 data-testid="pending-name" className="font-semibold break-all">{pending?.name}</h3>
