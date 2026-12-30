@@ -41,6 +41,45 @@ public sealed class SidecarTests : IDisposable
         finally { if (!process.HasExited) process.Kill(); }
     }
 
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("-1")]
+    [InlineData("9223372036854775807")]
+    public async Task RejectsInvalidLaunchCounterWithoutMutatingIt(string value)
+    {
+        await Exchange(Init, Stop);
+        var settings = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(dir.FullName, "verification.sqlite"),
+            Pooling = false
+        };
+        using var db = new Microsoft.Data.Sqlite.SqliteConnection(settings.ToString());
+        db.Open();
+        using var sql = db.CreateCommand();
+        sql.CommandText = "UPDATE startup SET launches=$value";
+        sql.Parameters.AddWithValue("$value", value);
+        Assert.Equal(1, sql.ExecuteNonQuery());
+        db.Close();
+
+        using var process = Process.Start(new ProcessStartInfo("dotnet")
+        {
+            ArgumentList = { Path.Combine(AppContext.BaseDirectory, "codereview-backend.dll"), "--data-dir", dir.FullName },
+            RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false
+        })!;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(deadline.Token);
+            db.Open();
+            sql.CommandText = "SELECT CAST(launches AS TEXT) FROM startup";
+            Assert.Equal(value, sql.ExecuteScalar());
+            Assert.Equal(1, process.ExitCode);
+            Assert.Empty(await process.StandardOutput.ReadToEndAsync(deadline.Token));
+        }
+        finally { if (!process.HasExited) process.Kill(); }
+    }
+
     [Fact]
     public async Task RejectsEofAfterInvalidShutdown()
     {
