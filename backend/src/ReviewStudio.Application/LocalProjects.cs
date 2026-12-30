@@ -2,16 +2,19 @@ namespace ReviewStudio.Application;
 
 public sealed record RepositoryPreview(string name, string headSha);
 public sealed record LocalProject(Guid projectId, string name, string headSha, string description);
-public interface ICommitProbe { string ReadHead(string root); }
+public sealed record CommitReference(string HeadSha, string? Branch);
+public sealed record GitInspection(Guid projectId, string headSha, string? branch, bool changed);
+public interface ICommitProbe { CommitReference ReadReference(string root); }
 public interface IProjectCatalog
 {
+    (string Path, string HeadSha)? Find(Guid id);
     LocalProject Save(string path, LocalProject project);
     IReadOnlyList<LocalProject> List();
 }
 
 public sealed class LocalProjects(ICommitProbe probe, IProjectCatalog catalog)
 {
-    public RepositoryPreview Inspect(string path)
+    private static string ValidatedName(string path)
     {
         if (path.Length is 0 or > 4096 || path.Any(char.IsControl) ||
             !Path.IsPathFullyQualified(path) || path.StartsWith("//") || path.StartsWith(@"\\") ||
@@ -19,7 +22,24 @@ public sealed class LocalProjects(ICommitProbe probe, IProjectCatalog catalog)
             throw new InvalidDataException();
         var name = Path.GetFileName(path);
         if (name.Length is 0 or > 255 || !SourceScreen.Allows(name)) throw new InvalidDataException();
-        return new(name, probe.ReadHead(path));
+        return name;
+    }
+
+    public RepositoryPreview Inspect(string path) => new(ValidatedName(path), probe.ReadReference(path).HeadSha);
+
+    public GitInspection InspectRegistered(Guid id)
+    {
+        if (id.Version != 7) throw new InvalidDataException();
+        var saved = catalog.Find(id) ?? throw new KeyNotFoundException();
+        ValidatedName(saved.Path);
+        var current = probe.ReadReference(saved.Path);
+        if (current.Branch is string branch &&
+            (branch.Length is 0 or > 255 || branch.StartsWith('-') || branch.Contains("..") ||
+             branch.Split('/').Any(part => part.EndsWith(".lock", StringComparison.Ordinal)) ||
+             branch.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '/' or '-')) ||
+             !SourceScreen.Allows(branch)))
+            throw new InvalidDataException();
+        return new(id, current.HeadSha, current.Branch, current.HeadSha != saved.HeadSha);
     }
 
     public LocalProject Register(string path, string expected, string description)

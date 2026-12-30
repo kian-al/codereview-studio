@@ -11,7 +11,7 @@ public sealed class CommitProbe : ICommitProbe
             throw new InvalidDataException();
     }
 
-    private static void CheckMetadata(string metadata)
+    private static string? CheckMetadata(string metadata)
     {
         foreach (var file in new[] { "config", "config.worktree", "packed-refs", "objects/info" })
         {
@@ -26,7 +26,7 @@ public sealed class CommitProbe : ICommitProbe
         if (!head.StartsWith("ref: refs/heads/", StringComparison.Ordinal))
         {
             ValidateOid(head);
-            return;
+            return null;
         }
         var current = metadata;
         var parts = head[5..].Split('/');
@@ -38,10 +38,11 @@ public sealed class CommitProbe : ICommitProbe
                 throw new InvalidDataException();
             current = Path.Combine(current, part);
             if (new FileInfo(current).LinkTarget != null) throw new InvalidDataException();
-            if (!Path.Exists(current)) return;
+            if (!Path.Exists(current)) break;
             if (i + 1 == parts.Length) ValidateOid(ReadRef(current));
             else DirectoryOnly(current);
         }
+        return head["ref: refs/heads/".Length..];
     }
 
     private static string ReadRef(string path)
@@ -58,7 +59,9 @@ public sealed class CommitProbe : ICommitProbe
             throw new InvalidDataException();
     }
 
-    public string ReadHead(string root)
+    public string ReadHead(string root) => ReadReference(root).HeadSha;
+
+    public CommitReference ReadReference(string root)
     {
         if (OperatingSystem.IsWindows() &&
             (root[2..].Contains(':') || new DriveInfo(root[..3]).DriveType != DriveType.Fixed))
@@ -68,7 +71,7 @@ public sealed class CommitProbe : ICommitProbe
         DirectoryOnly(metadata);
         DirectoryOnly(Path.Combine(metadata, "objects"));
         DirectoryOnly(Path.Combine(metadata, "refs"));
-        CheckMetadata(metadata);
+        var branch = CheckMetadata(metadata);
         foreach (var item in new[] { "commondir", "objects/info/alternates" })
             if (Path.Exists(Path.Combine(metadata, item))) throw new InvalidDataException();
 
@@ -99,7 +102,8 @@ public sealed class CommitProbe : ICommitProbe
         var sha = git.StandardOutput.ReadToEnd().TrimEnd('\r', '\n');
         if (git.ExitCode != 0 || sha.Length is not (40 or 64) || !sha.All(char.IsAsciiHexDigitLower))
             throw new InvalidDataException();
-        return sha;
+        if (branch != CheckMetadata(metadata)) throw new InvalidDataException();
+        return new(sha, branch);
     }
 
     private static IEnumerable<string> Ancestors(DirectoryInfo dir)

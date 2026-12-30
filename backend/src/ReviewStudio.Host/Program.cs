@@ -192,7 +192,7 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                 limit = Math.Min(requested, limit);
                 Reply(new { protocolVersion = "1.0", backendVersion = "0.1.0", maxFrameBytes = limit,
                     workspace.Runtime.gitAvailable, workspace.Runtime.gitVersion, appDataDir = directory,
-                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel", "projects.inspect", "projects.register", "projects.list", "workspace.bootstrap", "settings.update", "projects.updateInstructions" } });
+                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel", "projects.inspect", "projects.register", "projects.list", "workspace.bootstrap", "settings.update", "projects.updateInstructions", "git.inspect" } });
                 ready = true;
                 return;
             }
@@ -200,6 +200,10 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
             using var sql = db.CreateCommand();
             switch (method)
             {
+                case "git.inspect" when Shape(p, "projectId") &&
+                    p.GetProperty("projectId").TryGetGuid(out var registeredId):
+                    Reply(projects.InspectRegistered(registeredId));
+                    break;
                 case "workspace.bootstrap" when Shape(p) || Shape(p, "cursor") ||
                     Shape(p, "limit") || Shape(p, "cursor", "limit"):
                     string? cursor = null;
@@ -223,7 +227,7 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                         Error(id, -32602, "Instructions exceed negotiated frame");
                     else Reply(workspace.SaveInstructions(change));
                     break;
-                case "workspace.bootstrap" or "settings.update" or "projects.updateInstructions":
+                case "git.inspect" or "workspace.bootstrap" or "settings.update" or "projects.updateInstructions":
                     Error(id, -32602, "Invalid params");
                     break;
                 case "projects.inspect" when Shape(p, "repoPath") &&

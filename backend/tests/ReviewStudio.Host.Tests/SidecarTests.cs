@@ -71,7 +71,7 @@ public sealed class SidecarTests : IDisposable
         var list = Request("projects.list", new { });
         var rejected = await Exchange(Init, inspect, Stop);
         Assert.True(rejected[1].TryGetProperty("error", out _));
-        Git("init", "--quiet");
+        Git("init", "--quiet", "-b", "main");
         void Commit() => Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
             "-c", "core.hooksPath=", "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "-m", "fixture");
         Commit();
@@ -99,6 +99,35 @@ public sealed class SidecarTests : IDisposable
         Assert.Equal("updated", project.GetProperty("description").GetString());
         Assert.Equal("example repository", project.GetProperty("name").GetString());
         Assert.False(project.TryGetProperty("repoPath", out _));
+
+        var projectId = project.GetProperty("projectId").GetGuid();
+        var query = Request("git.inspect", new { projectId });
+        var inspected = await Exchange(Init, query,
+            Request("git.inspect", new { projectId = Guid.CreateVersion7() }),
+            Request("git.inspect", new { projectId, repoPath }), Stop);
+        var metadata = inspected[1].GetProperty("result");
+        Assert.Equal(4, metadata.EnumerateObject().Count());
+        Assert.Equal("main", metadata.GetProperty("branch").GetString());
+        Assert.Equal(projectId, metadata.GetProperty("projectId").GetGuid());
+        Assert.False(metadata.GetProperty("changed").GetBoolean());
+        Assert.Equal(-32001, inspected[2].GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(-32602, inspected[3].GetProperty("error").GetProperty("code").GetInt32());
+        Commit();
+        Git("update-ref", "--no-deref", "HEAD", "HEAD");
+        var fresh = await Exchange(Init, query, list, Stop);
+        var detached = fresh[1].GetProperty("result");
+        Assert.Null(detached.GetProperty("branch").GetString());
+        Assert.True(detached.GetProperty("changed").GetBoolean());
+        Assert.NotEqual(metadata.GetProperty("headSha").GetString(), detached.GetProperty("headSha").GetString());
+        Assert.Equal(project.GetRawText(), fresh[2].GetProperty("result").GetProperty("projects")[0].GetRawText());
+        Git("branch", "ghp_fixture_only_");
+        Git("symbolic-ref", "HEAD", "refs/heads/ghp_fixture_only_");
+        var withheld = await Exchange(Init, query, Stop);
+        Assert.Equal(-32602, withheld[1].GetProperty("error").GetProperty("code").GetInt32());
+        Assert.DoesNotContain("fixture_only", withheld[1].GetRawText());
+        Directory.Move(repoPath, Path.Combine(dir.FullName, "moved"));
+        var missing = await Exchange(Init, query, Stop);
+        Assert.Equal(-32602, missing[1].GetProperty("error").GetProperty("code").GetInt32());
     }
 
     [Fact]
