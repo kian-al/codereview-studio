@@ -1,5 +1,27 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+Fifteen reviewed feature heads are published. No PR was found. Windows and Linux passed the diagnostic at a8f6a7e. macOS built and passed direct sidecar recovery at ed05f76 but has no verified WebView launch. The production security and release gates are open.
+
+[Delivery register](DELIVERY-REGISTER.md) · [Hosted results](HOSTED-EVIDENCE.md) · [Credential limits](CREDENTIAL-STATUS.md)
+
+## Earlier checkpoint
+
+The folder chooser, offline consent and credential policies and release inventory checks have scoped approval. The new suites passed 4 client, 17 Windows .NET and 13 synthetic inventory tests. No hosted run, native execution or production security approval.
+
+[Current branch dependencies, draft and evidence](DELIVERY-PLAN.md) supersede earlier checkpoints below.
+
+---
+
+## Current checkpoint
+
+No matching native PR or hosted jobs were available. The remote verification head remains unchanged. The separate native branch adds typed SQLite diagnostics and request multiplexing. Seven real .NET process tests, three simulated client tests, strict checking and the frontend build passed locally. The Rust and WebView paths remain unverified. All ten offline reference security tests passed. Neither Epic 1 nor production security is approved.
+
+See [exact candidate evidence](GATE-EVIDENCE.md) for reproduction and limitations. Earlier records below are historical.
+
+---
+
+> **Recovery checkpoint** — [Current status, blockers and next tasks](INTEGRATION-VALIDATION.md) supersede earlier states below. The [draft PR pack](PR-DELIVERY-PACK.md) lists the published heads. Native desktop execution and security acceptance remain blocked.
+
 **Updated:** 2026-12-28  
 **Owner:** AGENT-01 (Principal Software Architect, Lead Developer & Multi-Agent Orchestrator)  
 **Review Status:** **Awaiting Independent Review & Sign-Off by AGENT-02**  
@@ -52,3 +74,7 @@ No subagent execution tool is available in this runtime. AGENT-01 executed all 7
 ## 5. Immediate Next Step
 
 Hand off all Phase R0–R2 deliverables to **AGENT-02** for independent architecture and security review. Upon AGENT-02 sign-off and availability of a `.NET 10` + `Rust/Tauri 2` + Windows 11 development host, begin **Epic 1** in `docs/development/REMEDIATION-ROADMAP.md`.
+
+## Release program update
+
+The preceding sections preserve the R0–R2 record. Current work uses the public baseline and the [handoff](HANDOFF.md). Gate 0 remains conditional. The original audits remain historical evidence. The public Git baseline now exists. The original bundle measurement and missing Git metadata are historical observations. Architecture corrections are proposed and await independent review. No native package or production release has passed verification.

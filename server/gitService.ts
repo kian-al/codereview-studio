@@ -30,7 +30,8 @@ export function assertValidRepoRoot(repoPath: string): string {
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
     throw new Error(`Directory does not exist: ${resolved}`);
   }
-  const gitDir = path.join(resolved, '.git');
+  if (fs.lstatSync(resolved).isSymbolicLink()) throw new Error('Linked repository root');
+  const gitDir = resolveSafeRepoFile(resolved, '.git');
   if (!fs.existsSync(gitDir)) {
     throw new Error(`Not a Git repository (missing .git directory): ${resolved}`);
   }
@@ -42,6 +43,16 @@ export function resolveSafeRepoFile(repoRoot: string, relPath: string): string {
   const resolved = path.resolve(root, relPath);
   if (resolved !== root && !resolved.startsWith(root + path.sep)) {
     throw new Error(`Path escapes repository root: ${relPath}`);
+  }
+  if (path.isAbsolute(relPath) || relPath.includes(':') || relPath.split(/[\\/]/).includes('..')) {
+    throw new Error('Invalid repository path');
+  }
+  let current = root;
+  for (const component of ['', ...path.relative(root, resolved).split(path.sep)]) {
+    current = path.join(current, component);
+    const entry = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (!entry) break;
+    if (entry.isSymbolicLink()) throw new Error('Linked repository path');
   }
   return resolved;
 }
@@ -131,7 +142,7 @@ export async function inspectLocalRepository(repoPath: string): Promise<LocalRep
 }
 
 function detectStack(repoRoot: string): { language: string; framework: string; description: string } {
-  const pkgPath = path.join(repoRoot, 'package.json');
+  const pkgPath = resolveSafeRepoFile(repoRoot, 'package.json');
   if (fs.existsSync(pkgPath)) {
     try {
       const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {

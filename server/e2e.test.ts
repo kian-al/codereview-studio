@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -133,6 +134,7 @@ function startControlledTestProvider(): Promise<{
 
 test('End-to-end vertical slice: SQLite persistence, vault, real Git repo, rule discovery, incremental indexing, restart recovery, and evidence-validated AI + security review', async () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crs-e2e-'));
+  const fixtureKey = randomBytes(32);
   const dbPath = path.join(tempRoot, 'data', 'codereview.db');
   const repoDir = path.join(tempRoot, 'fixture-repo');
 
@@ -202,7 +204,7 @@ test('End-to-end vertical slice: SQLite persistence, vault, real Git repo, rule 
 
     // 2. Boot SQLite store + AES-256-GCM vault + JSON-RPC handler (Instance 1)
     let store = new SqliteDatabase(dbPath);
-    let vault = new LocalCredentialVault(store);
+    let vault = new LocalCredentialVault(store, fixtureKey);
     let rpc = new RpcHandler(store, vault);
 
     const healthRes = await rpc.handle({ jsonrpc: '2.0', id: 1, method: 'system.health' });
@@ -270,12 +272,23 @@ test('End-to-end vertical slice: SQLite persistence, vault, real Git repo, rule 
     const customProv = boot1.providers.find((p) => p.id === 'openai-compatible');
     assert.equal(customProv?.hasSecret, true);
     assert.equal(customProv?.mockApiKey, '');
-    assert.ok(customProv?.secretHint?.includes('9876'));
+    assert.equal(customProv?.secretHint, '••••');
+    assert.ok(boot1.rules.filter(r => r.source === 'repository').every(r => !r.enabled));
+
+    const discovered = boot1.rules.find(r => r.source === 'repository');
+    assert.ok(discovered);
+    for (const [method, params] of [
+      ['rules.toggle', { ruleId: discovered.id }],
+      ['rules.upsert', { rule: { ...discovered, source: 'custom', sourcePath: undefined, enabled: true } }],
+    ] as const) {
+      const denied = await rpc.handle({ jsonrpc: '2.0', id: 71, method, params });
+      assert.ok(denied.error, 'Discovery cannot be promoted through ' + method);
+    }
 
     // 5. Simulate full application restart: close SQLite and reopen from disk
     store.close();
     store = new SqliteDatabase(dbPath);
-    vault = new LocalCredentialVault(store);
+    vault = new LocalCredentialVault(store, fixtureKey);
     rpc = new RpcHandler(store, vault);
 
     const bootAfterRestart1 = (
@@ -432,7 +445,7 @@ test('End-to-end vertical slice: SQLite persistence, vault, real Git repo, rule 
     // Restart SQLite a second time
     store.close();
     store = new SqliteDatabase(dbPath);
-    vault = new LocalCredentialVault(store);
+    vault = new LocalCredentialVault(store, fixtureKey);
     rpc = new RpcHandler(store, vault);
 
     const bootAfterRestart2 = (

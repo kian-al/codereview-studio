@@ -86,7 +86,7 @@ ReviewStudio.Domain  ◄── ReviewStudio.Infrastructure
 ```
 
 - **`ReviewStudio.Domain`**: Zero NuGet dependencies (pure BCL only). Owns aggregates, value objects, domain invariants, state machines, `Result<T>`, and policy rules (`SourceTransmissionPolicy`, `EvidenceVerificationPolicy`).
-- **`ReviewStudio.Application`**: Depends ONLY on `ReviewStudio.Domain`. Organized by feature vertical slices (`Projects`, `Indexing`, `Rules`, `Reviews`, `Findings`, `Providers`, `Settings`, `Jobs`, `Workspace`). Declares explicit infrastructure ports (`IGitRepositoryAdapter`, `ICredentialStore`, `IAiProviderGateway`, `ICodeParser`, `IProjectRepository`, `IReviewRepository`, `IUnitOfWork`).
+- **`ReviewStudio.Application`**: Depends ONLY on `ReviewStudio.Domain`. Organized by feature vertical slices (`Projects`, `Indexing`, `Rules`, `Reviews`, `Findings`, `Providers`, `Settings`, `Jobs`, `Workspace`). Declares explicit infrastructure ports (`IGitRepositoryAdapter`, `ICredentialStore`, `IAiProviderGateway`, `ICodeParser`, `IProjectRepository`, `IPullRequestRepository`, `IJobRepository`).
 - **`ReviewStudio.Infrastructure`**: Depends on `ReviewStudio.Application` and `ReviewStudio.Domain`. Implements ports using `Microsoft.Data.Sqlite` (WAL + FTS5), native OS credential APIs, Git CLI/object access, Tree-sitter grammars, and `SocketsHttpHandler` SSRF-hardened HTTP clients.
 - **`ReviewStudio.Host`**: Composition root (`Microsoft.Extensions.DependencyInjection`), NDJSON stdio JSON-RPC 2.0 framing & routing, push notifications (`jobs.progress`), startup orphan-job recovery, and graceful `system.shutdown` lifecycle.
 
@@ -94,21 +94,27 @@ ReviewStudio.Domain  ◄── ReviewStudio.Infrastructure
 
 ## 4. Key Cross-Cutting Flows
 
+The Host negotiates `system.initialize` before application requests. Both initialization and health expose `gitAvailable` and `gitVersion`. Missing Git disables repository operations with setup guidance. Use bounded concurrent request handling and private stdio only. The Windows reference topology extends to Linux and macOS with platform-specific webviews, application data paths, credential stores and self-contained sidecars. Each platform has its own verification gate.
+
+Infrastructure uses `ISqliteTransactionScope` for explicit isolated writes. Each reader pins the active immutable snapshot. The application orchestrates atomic operations through typed ports. Separate the native grammar libraries from the sidecar executable and load approved resources from the install directory. No temporary extraction or silent updates.
+
 ### 4.1 Commit-Anchored Project Memory & Incremental Indexing
 1. Indexing reads **committed Git tree objects** (`git ls-tree -r <targetCommitSha>` + `git cat-file --batch`) rather than mutable working-tree files—eliminating working-tree contamination (`F-007`) and symlink escapes (`F-018`).
 2. Each blob's Git OID / SHA-256 is compared against `indexed_files`; unchanged blobs are skipped completely (zero re-parsing, fixing `F-011`).
 3. Changed blobs are parsed via Tree-sitter (`ICodeParser`), extracting symbols, imports, call edges, and invariants, persisted via delta upserts into SQLite relational tables + synchronized FTS5 virtual tables (`knowledge_fts`, `symbols_fts`).
-4. Local uncommitted diffs are computed separately as ephemeral review overlays and never overwrite baseline committed memory.
+4. Activate staged index snapshots atomically after validation. Keep repository-derived rules disabled until approved. Treat repository text and inferred notes as untrusted data.
+5. Local uncommitted diffs are computed separately as ephemeral review overlays and never overwrite baseline committed memory.
 
 ### 4.2 Consent-Gated, Evidence-Validated AI Review Pipeline
-1. **Policy Gate (`SourceTransmissionPolicy`):** Before any outbound cloud request, the pipeline validates explicit persisted `TransmissionConsent` for `(projectId, providerClass)`. If missing, fails fast with `-32010 CONSENT_REQUIRED` and zero network traffic (`F-006`).
+1. **Policy Gate (`SourceTransmissionPolicy`):** Before any source-bearing outbound cloud request, the pipeline validates explicit persisted `TransmissionConsent` for `(projectId, providerId, endpoint)`. If missing, fails fast with `-32010 CONSENT_REQUIRED` and zero network traffic (`F-006`).
 2. **Hybrid Context Retrieval:** Queries `knowledge_fts` + `symbols_fts` (BM25) combined with 1–2 hop `dependency_edges` neighbors of changed diff files, ranked and truncated strictly within `settings.tokenBudget` (`F-010`). If `settings.localOnlyMemory` is true and the provider is external cloud, project memory is omitted from the outbound prompt (or blocked per policy).
 3. **Secret Redaction:** Runs expanded `PromptSecretRedactor` (PEM keys, Bearer, OpenAI/Anthropic/Google/AWS/GitHub/GitLab/Slack tokens, JWTs, DB URLs) prior to provider dispatch.
 4. **Parallel Analysis:** Executes deterministic static security + rule analyzers AND configured AI provider adapter (`IAiProviderAdapter` strategy) with strict timeouts and `AllowAutoRedirect = false`.
-5. **Immutable Evidence Validation:** Every candidate finding must contain non-empty `sourceEvidence` verified against the immutable `ReviewSnapshot` (diff hunks + committed Git blob at `commitSha`), rejecting hallucinations before persistence (`F-008`).
+5. Recheck consent immediately before dispatch, including all non-loopback custom providers. Enclose untrusted inputs in structured user-message data.
+6. **Immutable Evidence Validation:** Every candidate finding must contain non-empty `sourceEvidence` verified against the immutable `ReviewSnapshot` (diff hunks + committed Git blob at `commitSha`), rejecting hallucinations before persistence (`F-008`).
 
 ### 4.3 Background Job Execution & Crash Recovery
-1. Indexing and review RPC calls enqueue a persisted `BackgroundJob` (`Queued`), return `{ jobId }` immediately (non-blocking stdio loop), and run on a bounded `Channel<JobCommand>` worker pool with per-job `CancellationTokenSource`.
+1. Indexing and review RPC calls enqueue a persisted `BackgroundJob` (`Queued`), return `{ jobId }` immediately (non-blocking stdio loop), and run on a bounded `Channel<Guid>` worker pool with per-job `CancellationTokenSource`.
 2. Progress transitions emit JSON-RPC notifications (`jobs.progress`) from `.NET 10` → Rust → React Tauri event listener.
 3. On sidecar startup, any job left in `Running` from an abrupt crash is atomically transitioned to `Interrupted` with a recovery timestamp, allowing clean user retry (`F-012`).
 4. On desktop window close, Rust sends `system.shutdown` over stdio, awaits graceful worker drain + SQLite `PRAGMA wal_checkpoint(TRUNCATE)` up to 3 seconds, and only force-terminates if unresponsive (`F-013`).
@@ -119,8 +125,8 @@ ReviewStudio.Domain  ◄── ReviewStudio.Infrastructure
 
 | Stage | Runtime Authority | Node Backend Status | Cutover Gate |
 | --- | --- | --- | --- |
-| **M0 (Current Audit)** | Node reference active in dev; .NET skeleton incomplete | Preserved read-only reference | AGENT-02 approval of R0–R2 deliverables |
+| **M0 (Current Audit)** | Node migration reference; .NET skeleton incomplete | Preserved read-only reference | AGENT-02 approval of R0–R2 deliverables |
 | **M1 (Foundation)** | .NET 10 solution + canonical SQLite/FTS5 + OS CredMan + fixed Tauri IPC | Preserved reference | `.NET` build + migration + IPC contract tests pass |
-| **M2 (Core Intelligence)** | .NET 10 Git commit-anchored indexer + Tree-sitter + Rule discovery + Job queue | Preserved reference | Indexing & restart-recovery parity tests pass |
+| **M2 (Core Intelligence)** | .NET 10 Git commit-anchored indexer + Tree-sitter + Rule discovery + Job queue | Preserved reference | G2.5 native startup and restart verified before feature work. Indexing and recovery tests pass |
 | **M3 (Review & Security)** | .NET 10 Consent gate + Multi-provider gateway + SAST + Evidence validator + Remote GH/GL | Preserved reference | Full 18-step vertical slice passes on `.NET 10` |
 | **M4 (Desktop Cutover)** | Tauri 2 + `.NET 10` authoritative in dev & Windows installers | Deprecated & removed | 100% parity matrix green + Windows NSIS/MSI verified + AGENT-02 sign-off |

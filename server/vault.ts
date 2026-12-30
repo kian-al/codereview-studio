@@ -1,45 +1,18 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import type { SqliteDatabase } from './db';
 
-/**
- * Local encrypted credential vault backed by SQLite + AES-256-GCM.
- * In Tauri desktop builds, OS keyring (Windows Credential Manager / macOS Keychain / Linux Secret Service)
- * handles secret storage via `src-tauri/src/lib.rs`. In the local Node runtime, secrets are encrypted
- * at rest with a per-installation 256-bit key stored with 0600 file permissions, and plaintext secrets
- * are never returned over JSON-RPC.
- */
+/** Isolated migration fixtures only. Production credentials belong to the OS store. */
 export class LocalCredentialVault {
   private readonly store: SqliteDatabase;
-  private readonly masterKey: Buffer;
+  private readonly masterKey?: Buffer;
 
-  constructor(store: SqliteDatabase) {
+  constructor(store: SqliteDatabase, fixtureKey?: Buffer) {
     this.store = store;
-    this.masterKey = this.loadOrCreateMasterKey(path.dirname(store.dbPath));
-  }
-
-  private loadOrCreateMasterKey(dataDir: string): Buffer {
-    const envKey = process.env.CODEREVIEW_VAULT_KEY;
-    if (envKey && envKey.trim().length >= 32) {
-      return crypto.createHash('sha256').update(envKey.trim()).digest();
-    }
-
-    const keyFile = path.join(dataDir, '.vault.key');
-    if (fs.existsSync(keyFile)) {
-      const hex = fs.readFileSync(keyFile, 'utf8').trim();
-      if (/^[a-f0-9]{64}$/i.test(hex)) {
-        return Buffer.from(hex, 'hex');
-      }
-    }
-
-    const generated = crypto.randomBytes(32);
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(keyFile, generated.toString('hex'), { mode: 0o600 });
-    return generated;
+    if (fixtureKey?.length === 32) this.masterKey = Buffer.from(fixtureKey);
   }
 
   public storeSecret(providerId: string, secret: string): { hint: string } {
+    if (!this.masterKey) throw new Error('Credential storage unavailable in the reference runtime.');
     const cleanId = providerId.trim();
     const cleanSecret = secret.trim();
     if (!cleanId || !cleanSecret) {
@@ -50,7 +23,7 @@ export class LocalCredentialVault {
     const cipher = crypto.createCipheriv('aes-256-gcm', this.masterKey, iv);
     const encrypted = Buffer.concat([cipher.update(cleanSecret, 'utf8'), cipher.final()]);
     const authTag = cipher.getAuthTag();
-    const hint = cleanSecret.length >= 4 ? `••••${cleanSecret.slice(-4)}` : '••••';
+    const hint = '••••';
 
     this.store.db
       .prepare(
@@ -82,6 +55,7 @@ export class LocalCredentialVault {
 
     if (!row) return null;
 
+    if (!this.masterKey) return null;
     const decipher = crypto.createDecipheriv(
       'aes-256-gcm',
       this.masterKey,
@@ -96,14 +70,12 @@ export class LocalCredentialVault {
   }
 
   public getSecretStatus(providerId: string): { hasSecret: boolean; hint: string } {
-    if (providerId === 'gemini' && process.env.GEMINI_API_KEY) {
-      return { hasSecret: true, hint: 'env:GEMINI_API_KEY' };
-    }
+    if (!this.masterKey) return { hasSecret: false, hint: '' };
     const row = this.store.db
       .prepare('SELECT hint FROM encrypted_secrets WHERE provider_id = ?')
       .get(providerId.trim()) as { hint: string } | undefined;
 
-    return row ? { hasSecret: true, hint: row.hint } : { hasSecret: false, hint: '' };
+    return row ? { hasSecret: true, hint: '••••' } : { hasSecret: false, hint: '' };
   }
 
   public deleteSecret(providerId: string): void {

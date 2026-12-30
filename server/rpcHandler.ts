@@ -121,7 +121,7 @@ export class RpcHandler {
           runtime: 'node-sqlite-rpc',
           dbPath: this.store.dbPath,
           migrations: this.store.getMigrations(),
-          geminiEnvConfigured: Boolean(process.env.GEMINI_API_KEY),
+          geminiEnvConfigured: false,
         };
 
       case 'workspace.bootstrap':
@@ -352,7 +352,7 @@ export class RpcHandler {
       severity: String(r.severity) as ProjectRule['severity'],
       source: String(r.source) as ProjectRule['source'],
       sourcePath: r.source_path ? String(r.source_path) : undefined,
-      enabled: Number(r.enabled) === 1,
+      enabled: r.source !== 'repository' && Number(r.enabled) === 1,
       filePattern: String(r.file_pattern),
       description: String(r.description),
       rationale: String(r.rationale),
@@ -478,7 +478,7 @@ export class RpcHandler {
         backend: 'node-sqlite-rpc',
         dbPath: this.store.dbPath,
         migrationsApplied: this.store.getMigrations().length,
-        geminiEnvConfigured: Boolean(process.env.GEMINI_API_KEY),
+        geminiEnvConfigured: false,
       },
       projects,
       pullRequests,
@@ -559,7 +559,8 @@ export class RpcHandler {
         id, project_id, name, category, severity, source, source_path, enabled,
         file_pattern, description, rationale, validation_status
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET description = excluded.description, rationale = excluded.rationale
+      ON CONFLICT(id) DO UPDATE SET description = excluded.description, rationale = excluded.rationale, enabled = 0
+        WHERE project_rules.source = 'repository'
     `);
     for (const r of discoveredRules) {
       upsertRule.run(
@@ -907,7 +908,8 @@ export class RpcHandler {
         id, project_id, name, category, severity, source, source_path, enabled,
         file_pattern, description, rationale, validation_status
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET description = excluded.description, rationale = excluded.rationale
+      ON CONFLICT(id) DO UPDATE SET description = excluded.description, rationale = excluded.rationale, enabled = 0
+        WHERE project_rules.source = 'repository'
     `);
     for (const r of discovered) {
       upsert.run(
@@ -929,6 +931,9 @@ export class RpcHandler {
   }
 
   private toggleRule(ruleId: string) {
+    if (this.store.db.prepare("SELECT 1 FROM project_rules WHERE id = ? AND source = 'repository'").get(ruleId)) {
+      throw new Error('Repository rules require explicit revision approval.');
+    }
     this.store.db
       .prepare('UPDATE project_rules SET enabled = CASE WHEN enabled = 1 THEN 0 ELSE 1 END WHERE id = ?')
       .run(ruleId);
@@ -936,6 +941,10 @@ export class RpcHandler {
   }
 
   private upsertRule(rule: ProjectRule) {
+    if (rule?.source !== 'custom' || rule.sourcePath ||
+        this.store.db.prepare("SELECT 1 FROM project_rules WHERE id = ? AND (source != 'custom' OR project_id != ?)").get(rule.id, rule.projectId)) {
+      throw new Error('Invalid rule provenance.');
+    }
     if (!rule?.id || !rule?.projectId || !rule?.name) {
       throw new Error('Invalid rule payload.');
     }

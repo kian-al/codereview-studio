@@ -134,11 +134,7 @@ export function buildSystemPromptPreview(
   rules: ProjectRule[],
   options?: { redactSecrets?: boolean }
 ): { prompt: string; estimatedTokens: number; activeRuleCount: number } {
-  const enabledRules = rules.filter((r) => r.enabled);
-  const projectName = project?.name ?? 'Workspace Project';
-  const stack = project ? `${project.language} / ${project.framework}` : 'General';
-  const targetBranch = project?.targetBranch ?? 'main';
-
+  const enabledRules = rules.filter((r) => r.enabled && (r.source === 'custom' || r.source === 'preset'));
   const ruleLines =
     enabledRules.length > 0
       ? enabledRules
@@ -154,7 +150,7 @@ export function buildSystemPromptPreview(
     : 'Privacy Policy: Standard local diff context transmission.';
 
   const prompt = [
-    `You are CodeReview Studio reviewing changes for "${projectName}" (${stack}, base branch: ${targetBranch}).`,
+    'You are CodeReview Studio reviewing source changes.',
     privacyDirective,
     '',
     '## Project Instructions',

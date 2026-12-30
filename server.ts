@@ -22,7 +22,7 @@ async function startServer() {
       runtime: 'node-sqlite-rpc',
       dbPath: store.dbPath,
       migrationsApplied: store.getMigrations().length,
-      geminiEnvConfigured: Boolean(process.env.GEMINI_API_KEY),
+      geminiEnvConfigured: false,
     });
   });
 

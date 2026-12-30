@@ -161,7 +161,7 @@ export async function executeReviewPipeline(params: {
       severity: String(r.severity) as ProjectRule['severity'],
       source: String(r.source) as ProjectRule['source'],
       sourcePath: r.source_path ? String(r.source_path) : undefined,
-      enabled: Number(r.enabled) === 1,
+      enabled: r.source !== 'repository' && Number(r.enabled) === 1,
       filePattern: String(r.file_pattern),
       description: String(r.description),
       rationale: String(r.rationale),
@@ -251,7 +251,6 @@ export async function executeReviewPipeline(params: {
 
     const storedKey = vault.getSecret(activeProviderId);
     const canInvokeProvider =
-      (activeProviderId === 'gemini' && Boolean(process.env.GEMINI_API_KEY)) ||
       ((activeProviderId === 'openai' || activeProviderId === 'anthropic') && Boolean(storedKey)) ||
       activeProviderId === 'ollama' ||
       activeProviderId === 'openai-compatible';

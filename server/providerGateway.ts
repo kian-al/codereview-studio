@@ -1,4 +1,6 @@
-import { GoogleGenAI } from '@google/genai';
+import dns from 'node:dns';
+import https from 'node:https';
+import { BlockList, isIPv4 } from 'node:net';
 import type { AIProviderId, ReviewFinding } from '../src/types/models';
 
 export interface ProviderConnectionResult {
@@ -41,32 +43,80 @@ export interface ProviderReviewResponse {
 const CLOUD_HOST_ALLOWLIST: Record<string, string[]> = {
   openai: ['api.openai.com'],
   anthropic: ['api.anthropic.com'],
-  gemini: ['generativelanguage.googleapis.com'],
 };
 
-const BLOCKED_METADATA_HOSTS = new Set(['169.254.169.254', 'metadata.google.internal']);
+const blocked = new BlockList();
+for (const cidr of [
+  '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8',
+  '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24',
+  '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24',
+  '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4', '168.63.129.16/32',
+]) {
+  const [address, bits] = cidr.split('/');
+  blocked.addSubnet(address, Number(bits));
+}
 
 export function validateProviderEndpoint(providerId: AIProviderId, endpointUrl: string): URL {
-  let parsed: URL;
-  try {
-    parsed = new URL(endpointUrl);
-  } catch {
-    throw new Error(`Invalid endpoint URL: ${endpointUrl}`);
+  const denied = new Error('Provider endpoint blocked.');
+  let url: URL;
+  try { url = new URL(endpointUrl); } catch { throw denied; }
+  if (url.username || url.password || url.search || url.hash || url.pathname.startsWith('//')) throw denied;
+  if (providerId === 'openai-compatible' || providerId === 'ollama') {
+    // The migration harness only supports explicit numeric loopback fixtures.
+    if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || Number(url.port) < 1024) throw denied;
+  } else {
+    if (providerId !== 'openai' && providerId !== 'anthropic') throw denied;
+    if (url.protocol !== 'https:' || url.port || !CLOUD_HOST_ALLOWLIST[providerId].includes(url.hostname)) throw denied;
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error(`Unsupported URL protocol: ${parsed.protocol}`);
-  }
-  if (BLOCKED_METADATA_HOSTS.has(parsed.hostname.toLowerCase())) {
-    throw new Error('Endpoint host is blocked for security reasons.');
-  }
+  return url;
+}
 
-  const allowlist = CLOUD_HOST_ALLOWLIST[providerId];
-  if (allowlist && !allowlist.includes(parsed.hostname.toLowerCase())) {
-    throw new Error(
-      `Host '${parsed.hostname}' is not allowed for provider '${providerId}'. Expected: ${allowlist.join(', ')}`
-    );
+async function send(target: URL, init: {
+  method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal;
+}): Promise<Response> {
+  const signal = init.signal ?? AbortSignal.timeout(30000);
+  if (target.protocol === 'http:' && target.hostname === '127.0.0.1') {
+    return fetch(target, { ...init, signal, redirect: 'error' });
   }
-  return parsed;
+  if (target.protocol !== 'https:' || !['api.openai.com', 'api.anthropic.com'].includes(target.host)) {
+    throw new Error('Provider endpoint blocked.');
+  }
+  // Resolve inside the connection itself. Never retry a rejected address or follow redirects.
+  return new Promise((resolve, reject) => {
+    const fail = () => reject(new Error('Provider request failed.'));
+    const request = https.request(target, {
+      method: init.method, headers: init.headers, signal, agent: false, family: 4,
+      lookup(host, _options, callback) {
+        dns.lookup(host, { family: 4, all: true }, (error, records) => {
+          if (error || !records.length || records.some(r => !isIPv4(r.address) || blocked.check(r.address))) {
+            callback(new Error('Blocked address'), '', 4);
+            return;
+          }
+          callback(null, records[0].address, 4);
+        });
+      },
+    }, response => {
+      const status = response.statusCode ?? 0;
+      if (status < 200 || status >= 300) {
+        response.destroy();
+        fail();
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on('error', fail);
+      response.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > 4 * 1024 * 1024) {
+          response.destroy();
+          fail();
+        } else chunks.push(chunk);
+      });
+      response.on('end', () => resolve(new Response(new Uint8Array(Buffer.concat(chunks)))));
+    });
+    request.on('error', fail);
+    request.end(init.body);
+  });
 }
 
 export async function testRealProviderConnection(params: {
@@ -77,52 +127,15 @@ export async function testRealProviderConnection(params: {
 }): Promise<ProviderConnectionResult> {
   const start = Date.now();
 
-  if (params.providerId === 'gemini') {
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (!geminiKey) {
-      return {
-        ok: false,
-        latencyMs: Date.now() - start,
-        mode: 'unconfigured',
-        message: 'GEMINI_API_KEY is not configured in server environment (Settings > Secrets).',
-      };
-    }
-    try {
-      const ai = new GoogleGenAI({
-        apiKey: geminiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      });
-      const interaction = await ai.interactions.create({
-        model: params.model || 'gemini-helium',
-        input: 'Reply with OK.',
-        store: false,
-      });
-      const text = interaction.output_text?.trim() || 'OK';
-      return {
-        ok: true,
-        latencyMs: Date.now() - start,
-        mode: 'live',
-        message: `Connected to Google Gemini (${params.model || 'gemini-helium'}): ${text.slice(0, 40)}`,
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        latencyMs: Date.now() - start,
-        mode: 'live',
-        message: `Gemini API check failed: ${err instanceof Error ? err.message : String(err)}`,
-      };
-    }
-  }
-
   let parsedUrl: URL;
   try {
     parsedUrl = validateProviderEndpoint(params.providerId, params.endpointUrl);
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       latencyMs: Date.now() - start,
       mode: 'unconfigured',
-      message: err instanceof Error ? err.message : String(err),
+      message: 'Provider endpoint blocked.',
     };
   }
 
@@ -155,7 +168,7 @@ export async function testRealProviderConnection(params: {
       }
     }
 
-    const res = await fetch(target, { method: 'GET', headers, signal: controller.signal });
+    const res = await send(target, { method: 'GET', headers, signal: controller.signal });
     const latencyMs = Date.now() - start;
     if (!res.ok) {
       return {
@@ -171,12 +184,12 @@ export async function testRealProviderConnection(params: {
       mode: params.providerId === 'ollama' || params.providerId === 'openai-compatible' ? 'local-http' : 'live',
       message: `Connected to ${params.providerId} (${target.host}) in ${latencyMs}ms`,
     };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       latencyMs: Date.now() - start,
       mode: params.providerId === 'ollama' || params.providerId === 'openai-compatible' ? 'local-http' : 'live',
-      message: `Connection failed: ${err instanceof Error ? err.message : String(err)}`,
+      message: 'Provider connection failed.',
     };
   } finally {
     clearTimeout(timeout);
@@ -184,73 +197,20 @@ export async function testRealProviderConnection(params: {
 }
 
 export async function invokeProviderReview(req: ProviderReviewRequest): Promise<ProviderReviewResponse> {
-  if (req.providerId === 'gemini') {
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (!geminiKey) {
-      throw new Error('GEMINI_API_KEY is not configured in server environment.');
-    }
-    const ai = new GoogleGenAI({
-      apiKey: geminiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-    });
-
-    const interaction = await ai.interactions.create({
-      model: req.model || 'gemini-helium',
-      system_instruction: req.systemPrompt,
-      input: req.diffPayload,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            summary: { type: 'string' },
-            findings: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  title: { type: 'string' },
-                  severity: { type: 'string' },
-                  category: { type: 'string' },
-                  filePath: { type: 'string' },
-                  lineNumber: { type: 'integer' },
-                  explanation: { type: 'string' },
-                  impact: { type: 'string' },
-                  sourceEvidence: { type: 'string' },
-                  suggestedFix: { type: 'string' },
-                  confidence: { type: 'integer' },
-                  cwe: { type: 'string' },
-                  owasp: { type: 'string' },
-                },
-                required: ['title', 'severity', 'category', 'filePath', 'lineNumber', 'explanation', 'impact', 'sourceEvidence', 'suggestedFix', 'confidence'],
-              },
-            },
-          },
-          required: ['summary', 'findings'],
-        },
-      },
-    });
-
-    const raw = interaction.output_text?.trim() || '{"summary":"Completed Gemini review.","findings":[]}';
-    const parsed = JSON.parse(raw) as { summary?: string; findings?: ProviderReviewResponse['findings'] };
-    const tokensUsed = Math.ceil((req.systemPrompt.length + req.diffPayload.length + raw.length) / 4);
-    return {
-      summary: parsed.summary || 'Completed AI review via Gemini.',
-      findings: Array.isArray(parsed.findings) ? parsed.findings : [],
-      tokensUsed,
-      estimatedCostUsd: Number(((tokensUsed / 1_000_000) * 1.5).toFixed(4)),
-      providerMode: 'live-api',
-    };
+  try {
+    return await reviewValidated(req);
+  } catch {
+    throw new Error('Provider review failed.');
   }
+}
 
+async function reviewValidated(req: ProviderReviewRequest): Promise<ProviderReviewResponse> {
   const parsedUrl = validateProviderEndpoint(req.providerId, req.endpointUrl);
 
   if (req.providerId === 'anthropic') {
     if (!req.apiKey) throw new Error('Anthropic API key is not configured in secure vault.');
     const target = new URL('/v1/messages', parsedUrl);
-    const res = await fetch(target, {
+    const res = await send(target, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -264,7 +224,7 @@ export async function invokeProviderReview(req: ProviderReviewRequest): Promise<
         messages: [{ role: 'user', content: req.diffPayload }],
       }),
     });
-    if (!res.ok) throw new Error(`Anthropic API error (${res.status}): ${await res.text()}`);
+    if (!res.ok) throw new Error('Provider request failed.');
     const data = (await res.json()) as {
       content?: Array<{ type: string; text?: string }>;
       usage?: { input_tokens?: number; output_tokens?: number };
@@ -283,7 +243,7 @@ export async function invokeProviderReview(req: ProviderReviewRequest): Promise<
 
   if (req.providerId === 'ollama') {
     const target = new URL('/api/chat', parsedUrl);
-    const res = await fetch(target, {
+    const res = await send(target, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -296,7 +256,7 @@ export async function invokeProviderReview(req: ProviderReviewRequest): Promise<
         ],
       }),
     });
-    if (!res.ok) throw new Error(`Ollama API error (${res.status}): ${await res.text()}`);
+    if (!res.ok) throw new Error('Provider request failed.');
     const data = (await res.json()) as { message?: { content?: string }; eval_count?: number; prompt_eval_count?: number };
     const parsed = safeParseJsonPayload(data.message?.content ?? '{}');
     return {
@@ -316,7 +276,7 @@ export async function invokeProviderReview(req: ProviderReviewRequest): Promise<
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (req.apiKey) headers.Authorization = `Bearer ${req.apiKey}`;
 
-  const res = await fetch(target, {
+  const res = await send(target, {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -328,7 +288,7 @@ export async function invokeProviderReview(req: ProviderReviewRequest): Promise<
       ],
     }),
   });
-  if (!res.ok) throw new Error(`OpenAI-compatible API error (${res.status}): ${await res.text()}`);
+    if (!res.ok) throw new Error('Provider request failed.');
   const data = (await res.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
     usage?: { total_tokens?: number };
@@ -356,6 +316,6 @@ function safeParseJsonPayload(raw: string): {
       findings: Array.isArray(obj.findings) ? obj.findings : [],
     };
   } catch {
-    return { summary: cleaned.slice(0, 300), findings: [] };
+    throw new Error('Invalid provider response.');
   }
 }
