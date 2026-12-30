@@ -11,6 +11,53 @@ public sealed class CommitProbe : ICommitProbe
             throw new InvalidDataException();
     }
 
+    private static void CheckMetadata(string metadata)
+    {
+        foreach (var file in new[] { "config", "config.worktree", "packed-refs", "objects/info" })
+        {
+            var path = Path.Combine(metadata, file);
+            if (new FileInfo(path).LinkTarget != null ||
+                (Path.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)))
+                throw new InvalidDataException();
+        }
+
+        // Permit detached commits or a direct local branch, including packed refs.
+        var head = ReadRef(Path.Combine(metadata, "HEAD"));
+        if (!head.StartsWith("ref: refs/heads/", StringComparison.Ordinal))
+        {
+            ValidateOid(head);
+            return;
+        }
+        var current = metadata;
+        var parts = head[5..].Split('/');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i];
+            if (part.Length == 0 || part.StartsWith('.') || part.EndsWith('.') || part.EndsWith(' ') ||
+                part.Contains('\\') || part.Contains(':') || part.Any(char.IsControl))
+                throw new InvalidDataException();
+            current = Path.Combine(current, part);
+            if (new FileInfo(current).LinkTarget != null) throw new InvalidDataException();
+            if (!Path.Exists(current)) return;
+            if (i + 1 == parts.Length) ValidateOid(ReadRef(current));
+            else DirectoryOnly(current);
+        }
+    }
+
+    private static string ReadRef(string path)
+    {
+        var file = new FileInfo(path);
+        if ((file.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0 ||
+            file.Length > 4096) throw new InvalidDataException();
+        return File.ReadAllText(path).TrimEnd('\r', '\n');
+    }
+
+    private static void ValidateOid(string value)
+    {
+        if (value.Length is not (40 or 64) || !value.All(char.IsAsciiHexDigitLower))
+            throw new InvalidDataException();
+    }
+
     public string ReadHead(string root)
     {
         if (OperatingSystem.IsWindows() &&
@@ -21,8 +68,7 @@ public sealed class CommitProbe : ICommitProbe
         DirectoryOnly(metadata);
         DirectoryOnly(Path.Combine(metadata, "objects"));
         DirectoryOnly(Path.Combine(metadata, "refs"));
-        if ((File.GetAttributes(Path.Combine(metadata, "HEAD")) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
-            throw new InvalidDataException();
+        CheckMetadata(metadata);
         foreach (var item in new[] { "commondir", "objects/info/alternates" })
             if (Path.Exists(Path.Combine(metadata, item))) throw new InvalidDataException();
 

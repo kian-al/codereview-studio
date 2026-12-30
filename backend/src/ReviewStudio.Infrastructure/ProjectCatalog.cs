@@ -43,6 +43,19 @@ public sealed class ProjectCatalog : IProjectCatalog
         using var tx = db.BeginTransaction();
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
+        // Reuse the original spelling under the same writer transaction, including v1 databases.
+        if (OperatingSystem.IsWindows())
+        {
+            cmd.CommandText = "SELECT path FROM projects";
+            using var paths = cmd.ExecuteReader();
+            while (paths.Read())
+            {
+                var existing = paths.GetString(0);
+                if (!StringComparer.OrdinalIgnoreCase.Equals(existing, path)) continue;
+                path = existing;
+                break;
+            }
+        }
         cmd.CommandText = """
             INSERT INTO projects(id,path,name,head_sha,description)
             SELECT $id,$path,$name,$sha,$description
