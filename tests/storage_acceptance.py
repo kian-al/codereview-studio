@@ -75,11 +75,11 @@ class StorageAcceptance(unittest.TestCase):
         with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (1,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (2,))
             self.assertEqual(db.execute("SELECT id,launches FROM startup").fetchall(), [(1, count)])
             self.assertEqual(db.execute("SELECT count(*) FROM projects").fetchone(), (0,))
 
-    def test_populated_v1_preserved(self):
+    def test_populated_catalog_preserved(self):
         self.start()
         expected = dict(projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b",
                         name="Example", headSha="a" * 40, description="Preserved")

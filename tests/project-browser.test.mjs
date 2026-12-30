@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
-test('cancel, import and restore in a fresh browser context and sidecar', {timeout: 60000}, async t => {
+test('cancel, import and restore in a fresh browser context and sidecar', {timeout: 120000}, async t => {
   const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'crs-project-')));
   t.after(() => rmSync(temp, {recursive:true, force:true, maxRetries:3}));
   const repo = join(temp, 'Project Fixture');
@@ -31,7 +31,7 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
   for (const launch of [1,2]) {
     const child = spawn(process.env.CRS_HOST, ['--data-dir', temp], {stdio:['pipe','pipe','ignore']});
     const exit = once(child, 'exit');
-    const deadline = setTimeout(() => child.kill(), 20000);
+    const deadline = setTimeout(() => child.kill(), 45000);
     try {
       const pending = new Map();
       child.once('exit', () => { for (const reject of pending.values()) reject(true); });
@@ -84,6 +84,27 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
       assert.ok(id);
       if (launch===1) projectId=id;
       else { assert.equal(picks,0); assert.equal(id,projectId); }
+      assert.match(await item('git-status').textContent(), /\d+\.\d+\.\d+/);
+      if (launch===1) {
+        await item('project-instructions').fill('password=fixture');
+        await item('save-instructions').click();
+        await page.getByText(/Instructions could not be saved/).waitFor();
+        assert.equal((await rpc('workspace.bootstrap')).summaries[0].instructions,'');
+        await item('project-instructions').fill('Check local conventions');
+        await item('save-instructions').click();
+        await page.getByText('Project instructions saved locally.',{exact:true}).waitFor();
+      }
+      assert.equal(await item('project-instructions').inputValue(),'Check local conventions');
+      await item('review-limits').click();
+      if (launch===1) {
+        await item('token-budget').fill('64000');
+        await item('max-concurrency').fill('2');
+        await item('save-limits').click();
+        await page.getByText('Review limits saved locally.',{exact:true}).waitFor();
+      } else {
+        assert.equal(await item('token-budget').inputValue(),'64000');
+        assert.equal(await item('max-concurrency').inputValue(),'2');
+      }
       await page.context().close();
       assert.equal((await rpc('system.shutdown',{timeoutMs:3000})).walCheckpointed,true);
       assert.equal((await exit)[0],0);

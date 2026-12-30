@@ -12,16 +12,16 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX = ROOT / "docs/architecture/BACKEND-PARITY-MATRIX.md"
-SHARED = {"system.initialize", "system.health", "system.shutdown", "projects.list"}
+SHARED = {"workspace.bootstrap", "settings.update", "projects.updateInstructions", "system.initialize", "system.health", "system.shutdown", "projects.list"}
 EXTRA = {"storage.status", "system.cancel", "projects.inspect", "projects.register"}
 FIXTURE = "projects.createFixtureRepo"
 # Never derive probes from new documentation or send provider parameters.
 MISSING = """
-workspace.bootstrap projects.importLocal projects.refreshDiff projects.syncRemote
-projects.reindex projects.detectStale projects.updateBranch projects.updateInstructions
+projects.importLocal projects.refreshDiff projects.syncRemote
+projects.reindex projects.detectStale projects.updateBranch
 git.inspect rules.discover rules.toggle rules.upsert rules.delete reviews.run
 findings.updateStatus comments.add providers.update providers.setSecret
-providers.deleteSecret providers.testConnection providers.listModels settings.update
+providers.deleteSecret providers.testConnection providers.listModels
 privacy.setConsent jobs.list jobs.cancel prs.getDiff intelligence.getProjectGraph
 jobs.get rules.approve
 """.split()
@@ -50,6 +50,9 @@ def audit(host):
                 assert line.endswith(b"\n") and len(line) <= 4097, method
                 frame = json.loads(line)
                 assert frame["jsonrpc"] == "2.0" and frame["id"] == sequence, method
+                if method == "projects.updateInstructions":
+                    assert frame["error"]["code"] == -32001, method
+                    return
                 if method in SHARED:
                     assert set(frame) == {"jsonrpc", "id", "result"}, method
                     return frame["result"]
@@ -62,12 +65,25 @@ def audit(host):
                 assert hello["protocolVersion"] == "1.0" and hello["maxFrameBytes"] == 4096
                 assert hello["osCredentialBackend"] == "unavailable"
                 capabilities = hello["capabilities"]
-                assert len(capabilities) == 7 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
+                assert len(capabilities) == 10 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
                     "Capability drift. Stop and review before any further calls."
                 )
                 health = call("system.health")
                 assert health["ok"] and health["launchCount"] == 1
                 assert call("projects.list") == {"projects": []}
+                assert health["gitAvailable"] == hello["gitAvailable"]
+                assert health["gitVersion"] == hello["gitVersion"]
+                initial = call("workspace.bootstrap")
+                assert initial["summaries"] == [] and initial["consents"] == []
+                assert initial["runtime"]["gitAvailable"] == health["gitAvailable"]
+                assert initial["runtime"]["gitVersion"] == health["gitVersion"]
+                assert initial["nextCursor"] is None
+                desired = dict(tokenBudget=4096, maxConcurrency=2)
+                assert call("settings.update", **desired) == desired
+                assert call("workspace.bootstrap")["settings"] == desired
+                # Verify routing without registering a repository. Browser tests cover a real save.
+                call("projects.updateInstructions", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b",
+                     instructions="Only a fixture")
                 call(FIXTURE)
                 for method in MISSING:
                     call(method)
@@ -84,8 +100,8 @@ def audit(host):
         db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
         try:
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-            assert tables == {"startup", "projects"}
-            assert db.execute("PRAGMA user_version").fetchone() == (1,)
+            assert tables == {"startup", "projects", "app_settings", "schema_migrations"}
+            assert db.execute("PRAGMA user_version").fetchone() == (2,)
             assert db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
             assert db.execute("SELECT COUNT(*) FROM projects").fetchone() == (0,)
         finally:
@@ -93,7 +109,7 @@ def audit(host):
     print("Matrix rows", len(rows), "production", len(rows)-1, "reachable", sorted(SHARED))
     print("Missing production methods returning -32601", len(MISSING))
     print("Fixture RPC rejected. Additional advertised operations", sorted(EXTRA))
-    print("Catalog v1, startup and projects only. Integrity OK. Production parity remains open.")
+    print("Catalog v2, project settings and migration ledger present. Integrity OK. Production parity remains open.")
 
 
 if __name__ == "__main__":

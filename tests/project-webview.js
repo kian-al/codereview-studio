@@ -35,5 +35,28 @@
     find('project-name')?.textContent.includes(name) &&
     find('project-sha')?.textContent.includes(sha) &&
     find('saved-description')?.textContent.includes(description));
+  if (!/\d+\.\d+\.\d+/.test(find('git-status')?.textContent)) throw new Error('Missing Git version');
+  const edit = (id, value) => {
+    const field = find(id);
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  if (launchCount === 1) {
+    edit('project-instructions', 'Check local conventions');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    find('save-instructions').click();
+    await until(() => find('project-status')?.textContent === 'Project instructions saved locally.');
+  }
+  if (find('project-instructions').value !== 'Check local conventions') throw new Error('Instructions lost');
+  find('review-limits').click();
+  await until(() => find('token-budget'));
+  if (launchCount === 1) {
+    edit('token-budget', '64000');
+    edit('max-concurrency', '2');
+    find('save-limits').click();
+    await until(() => find('project-status')?.textContent === 'Review limits saved locally.');
+  } else if (find('token-budget').value !== '64000' || find('max-concurrency').value !== '2') {
+    throw new Error('Workspace limits lost');
+  }
   await window.__TAURI_INTERNALS__.invoke('project_verified', {launchCount});
 })();
