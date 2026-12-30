@@ -105,7 +105,7 @@ function validProject(value: unknown): value is RegisteredProject {
     && 'description' in value && typeof value.description === 'string' && value.description.length <= 256;
 }
 
-async function projectRequest(method: 'git.inspect' | 'projects.inspect' | 'projects.register' | 'projects.list' | 'workspace.bootstrap' | 'settings.update' | 'projects.updateInstructions', params: Record<string, string | number>) {
+async function projectRequest(method: 'projects.updateBranch' | 'git.inspect' | 'projects.inspect' | 'projects.register' | 'projects.list' | 'workspace.bootstrap' | 'settings.update' | 'projects.updateInstructions', params: Record<string, string | number>) {
   const bridge = typeof window !== 'undefined' && window.__TAURI_INTERNALS__;
   if (!bridge) throw new Error('Native runtime required');
   return bridge.invoke('rpc_call', { method, params });
@@ -137,7 +137,7 @@ export async function discardRepositorySelection(): Promise<void> {
 }
 
 export interface ReviewLimits { tokenBudget: number; maxConcurrency: number }
-export interface WorkspaceProject extends RegisteredProject { instructions: string }
+export interface WorkspaceProject extends RegisteredProject { instructions: string; targetBranch: string | null }
 
 function validLimits(value: unknown): value is ReviewLimits {
   return !!value && typeof value === 'object'
@@ -150,10 +150,13 @@ function validLimits(value: unknown): value is ReviewLimits {
 export async function bootstrapWorkspace() {
   const summaries: WorkspaceProject[] = [];
   const seen = new Set<string>();
+  let revision: string | undefined;
   let cursor: string | undefined;
   do {
     const page: unknown = await projectRequest('workspace.bootstrap', cursor ? {cursor, limit: 50} : {limit: 50});
     if (!page || typeof page !== 'object' || !('protocolVersion' in page) || page.protocolVersion !== '1.0'
+      || !('revision' in page) || typeof page.revision !== 'string' || !/^(0|[1-9][0-9]{0,18})$/.test(page.revision)
+      || (revision !== undefined && revision !== page.revision)
       || !('runtime' in page) || !page.runtime || typeof page.runtime !== 'object'
       || !('gitAvailable' in page.runtime) || typeof page.runtime.gitAvailable !== 'boolean'
       || !('gitVersion' in page.runtime) || !(page.runtime.gitVersion === null || typeof page.runtime.gitVersion === 'string' && /^\d+(?:\.\d+)+$/.test(page.runtime.gitVersion))
@@ -161,15 +164,17 @@ export async function bootstrapWorkspace() {
       || !('settings' in page) || !validLimits(page.settings)
       || !('summaries' in page) || !Array.isArray(page.summaries) || page.summaries.length > 50
       || !('nextCursor' in page)) throw new Error('Invalid workspace response');
+    revision = page.revision;
     for (const item of page.summaries) {
       if (!validProject(item) || !('instructions' in item) || typeof item.instructions !== 'string'
+        || !('targetBranch' in item) || !(item.targetBranch === null || validBranch(item.targetBranch))
         || item.instructions.length > 2000 || seen.has(item.projectId) || summaries.length >= 100)
         throw new Error('Invalid project summary');
       seen.add(item.projectId);
-      summaries.push({...item, instructions: item.instructions});
+      summaries.push({...item, targetBranch: item.targetBranch, instructions: item.instructions});
     }
     if (page.nextCursor === null) return {
-      summaries, settings: page.settings,
+      revision, summaries, settings: page.settings,
       git: page.runtime.gitAvailable ? page.runtime.gitVersion || 'Available' : 'Unavailable',
     };
     if (!page.summaries.length || typeof page.nextCursor !== 'string' || !/^[a-f0-9]{32}$/.test(page.nextCursor) || page.nextCursor === cursor)
@@ -210,4 +215,21 @@ export async function checkRepository(project: RegisteredProject): Promise<Repos
     || !('changed' in result) || result.changed !== (result.headSha !== project.headSha))
     throw new Error('Invalid repository status');
   return {projectId, headSha: result.headSha, branch: result.branch, changed: result.changed};
+}
+
+function validBranch(branch: unknown): branch is string {
+  return typeof branch === 'string' && /^[A-Za-z0-9._/-]{1,255}$/.test(branch)
+    && !branch.startsWith('-') && !branch.includes('..')
+    && branch.split('/').every(part => part && !part.startsWith('.') && !part.endsWith('.') && !part.endsWith('.lock'));
+}
+
+export async function updateBranch(projectId: string, branch: string) {
+  if (!validBranch(branch)) throw new Error('Invalid local branch');
+  const result: unknown = await projectRequest('projects.updateBranch', {projectId, branch});
+  if (!result || typeof result !== 'object' || Object.keys(result).length !== 3
+    || !('projectId' in result) || result.projectId !== projectId
+    || !('branch' in result) || result.branch !== branch
+    || !('headSha' in result) || typeof result.headSha !== 'string' || !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(result.headSha))
+    throw new Error('Branch not confirmed');
+  return {projectId, branch, headSha: result.headSha};
 }

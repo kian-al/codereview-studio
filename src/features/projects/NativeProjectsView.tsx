@@ -4,7 +4,7 @@ import { Button, EmptyState, GitHostBadge, Modal } from '../../components/ui/Pri
 import { inspectNativeStorage } from '../../services/nativeStorage';
 import {
   discardRepositorySelection, inspectRepository, bootstrapWorkspace, updateInstructions, updateLimits, pickNativeFolder, registerRepository, signalStorageReady,
-  checkRepository, type RepositoryHealth, type ReviewLimits, type WorkspaceProject, type RepositoryPreview,
+  updateBranch, checkRepository, type RepositoryHealth, type ReviewLimits, type WorkspaceProject, type RepositoryPreview,
 } from '../../services/rpcClient';
 import { ProjectsHeader } from './ProjectsHeader';
 
@@ -12,6 +12,7 @@ type Pending = RepositoryPreview & { repoPath: string };
 
 export default function NativeProjectsView() {
   const [projects, setProjects] = useState<WorkspaceProject[]>([]);
+  const [branchTip, setBranchTip] = useState<{projectId: string; headSha: string}>();
   const [health, setHealth] = useState<RepositoryHealth>();
   const [limits, setLimits] = useState<ReviewLimits>();
   const [editing, setEditing] = useState(false);
@@ -78,7 +79,8 @@ export default function NativeProjectsView() {
     try {
       const saved = await registerRepository(pending.repoPath, pending.headSha, description.trim());
       setProjects(rows => [
-        {...saved, instructions: rows.find(p => p.projectId === saved.projectId)?.instructions ?? ''},
+        {...saved, targetBranch: rows.find(p => p.projectId === saved.projectId)?.targetBranch ?? null,
+          instructions: rows.find(p => p.projectId === saved.projectId)?.instructions ?? ''},
         ...rows.filter(p => p.projectId !== saved.projectId),
       ]);
       setHealth(undefined);
@@ -119,6 +121,22 @@ export default function NativeProjectsView() {
       report('Repository checked locally.');
     } catch {
       report('Could not verify the repository. Check its location and saved commit.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveBranch(branch: string) {
+    if (!selected || busy) return;
+    setBusy(true);
+    setBranchTip(undefined);
+    try {
+      const saved = await updateBranch(selected.projectId, branch);
+      setProjects(rows => rows.map(row => row.projectId === saved.projectId ? {...row, targetBranch: saved.branch} : row));
+      setBranchTip(saved);
+      report('Review branch saved locally.');
+    } catch {
+      report('Review branch could not be saved. Check that the local branch exists and has a valid name.');
     } finally {
       setBusy(false);
     }
@@ -198,6 +216,19 @@ export default function NativeProjectsView() {
             <p>{health.branch ?? 'Detached HEAD'} <code className="text-xs">{health.headSha}</code></p>
           </div>}
         </div>
+        <form key={selected.projectId} className="space-y-2" onSubmit={event => {
+          event.preventDefault();
+          void saveBranch(String(new FormData(event.currentTarget).get('branch')));
+        }}>
+          <label className="block text-sm font-semibold">Local review branch
+            <input data-testid="target-branch" className={fieldClass + ' font-normal'} name="branch"
+              defaultValue={selected.targetBranch ?? ''} required disabled={busy} maxLength={255} autoComplete="off" />
+          </label>
+          <p className="text-sm break-all">Saved branch <code data-testid="saved-branch"
+            data-head-sha={branchTip?.projectId === selected.projectId ? branchTip.headSha : undefined}>
+            {selected.targetBranch ?? 'None'}</code>. Saving leaves your checkout unchanged.</p>
+          <Button type="submit" size="sm" data-testid="save-branch" disabled={busy}>Save branch</Button>
+        </form>
         <label className="block text-sm font-semibold">Project instructions
           <textarea data-testid="project-instructions" className={fieldClass + ' font-normal'} rows={4}
             disabled={busy} maxLength={2000} value={drafts[selected.projectId] ?? selected.instructions}
