@@ -1,5 +1,9 @@
 # Release program
 
+## [Project shell](PROJECT-SHELL.md)
+
+Finish native Git project selection, explicit confirmation and durable local settings before advancing to production RPC parity.
+
 ## [Integrated desktop checkpoint](INTEGRATION.md)
 
 Milestone A is active. Finish Windows 11 picker and restart evidence, native settings, path validation and recovery before dependent production work. Preserve G2.5 before Epics 3 through 6.

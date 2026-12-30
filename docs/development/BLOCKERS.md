@@ -1,5 +1,9 @@
 # Active blockers
 
+## [Project shell](PROJECT-SHELL.md)
+
+Windows 11 interactive picker sign-off and independent full-workflow verification remain open. Desktop QA owns evidence.
+
 ## [Integrated desktop checkpoint](INTEGRATION.md)
 
 Windows QA needs a trusted interactive Windows 11 build and operator. Hosted runner results cannot establish picker interaction. Local Cargo and Tauri are unavailable. Keep providers inactive pending store, consent and egress verification.

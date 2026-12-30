@@ -1,5 +1,9 @@
 # Engineering handoff
 
+## [Project shell](PROJECT-SHELL.md)
+
+Resume codex/project-shell from the exact published SHA, inspect the hosted workflow and run the Windows 11 procedure.
+
 ## [Integrated desktop checkpoint](INTEGRATION.md)
 
 Resume from the integrated candidate and verify refs before continuing. Preserve the private baseline. Obtain independent review of any correction before another push. Human approval controls integration and release.

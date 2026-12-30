@@ -1,5 +1,9 @@
 # Task register
 
+## [Project shell](PROJECT-SHELL.md)
+
+Desktop QA verifies picker cancellation, confirmed registration and restored identity. AGENT-02 reviews the exact tested SHA.
+
 ## [Integrated desktop checkpoint](INTEGRATION.md)
 
 QA owns the Windows 11 picker run. AGENT-02 owns exact-SHA review. Desktop engineering owns settings and recovery. Provider activation and packaging remain gated.

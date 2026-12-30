@@ -1,5 +1,9 @@
 # Delivery register
 
+## [Project shell](PROJECT-SHELL.md)
+
+Review codex/project-shell against integrated-desktop 481c7ca. Keep the integrated candidate intact.
+
 ## [Integrated desktop checkpoint](INTEGRATION.md)
 
 Review the integrated branch as one change against develop. The individual publication rows below are historical. Avoid replaying their snapshots.

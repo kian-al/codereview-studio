@@ -192,3 +192,16 @@ Require projectId only for project scope. Bind the grant to the validated endpoi
 - **Request:** `{ "timeoutMs": 3000 }`
 - **Response:** `{ "ok": true, "walCheckpointed": true, "cancelledJobs": number }`
 - **Behavior:** Sidecar cancels active workers, flushes SQLite WAL via `PRAGMA wal_checkpoint(TRUNCATE)`, returns the full response above after a successful checkpoint, and exits cleanly with status `0`.
+
+## Native project registration subset
+
+The first native project workflow has no review or indexing job. Keep projects.importLocal reserved for the later parity contract. All calls use private stdio through rpcClient.ts. Only the main WebView may request these commands.
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| projects.inspect | repoPath from the most recent picker | name and headSha |
+| projects.register | repoPath, inspected headSha, description | projectId, name, headSha, description |
+| projects.list | empty object | projects array of registration records |
+
+The picker grant is scoped to one selection and inspected commit. Cancel invokes discard_repository_selection. A replacement selection invalidates earlier callbacks. Registration consumes the grant and the host resolves HEAD again before saving. A failed request requires a new selection. The host stores a local path but excludes it from list responses. The description is single-line text up to 256 UTF-16 units. Project IDs use UUIDv7. SQLite user_version 1 adds a local projects catalog to the existing app data database. This metadata-only operation cannot approve repository rules or authorize network transmission.
+

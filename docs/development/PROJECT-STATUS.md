@@ -1,5 +1,9 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+## [Project shell](PROJECT-SHELL.md)
+
+The native Projects entry now registers a confirmed Git commit and restores its saved description. Review and provider functionality remain gated.
+
 ## [Integrated desktop checkpoint](INTEGRATION.md)
 
 The combined candidate exposes diagnostic health, storage and a display-only folder picker. Browser fixtures and offline policy tests do not establish native review functionality.
