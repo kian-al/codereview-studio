@@ -101,6 +101,20 @@ public sealed class SidecarTests : IDisposable
         Assert.False(project.TryGetProperty("repoPath", out _));
 
         var projectId = project.GetProperty("projectId").GetGuid();
+        Git("branch", "review/base", "HEAD~1");
+        string Change(string branch) => Request("projects.updateBranch", new { projectId, branch });
+        var selected = await Exchange(Init, Change("review/base"), Change("missing"), Change("../main"),
+            Change("--help"), Change("HEAD"), Change("main~1"),
+            Request("projects.updateBranch", new { projectId, branch = "main", repoPath }),
+            Request("projects.updateBranch", new { projectId = Guid.CreateVersion7(), branch = "main" }), Stop);
+        Assert.Equal(preview[1].GetProperty("result").GetProperty("headSha").GetString(),
+            selected[1].GetProperty("result").GetProperty("headSha").GetString());
+        foreach (var invalid in selected[2..8])
+            Assert.Equal(-32602, invalid.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal(-32001, selected[8].GetProperty("error").GetProperty("code").GetInt32());
+        var restored = await Exchange(Init, Request("workspace.bootstrap", new { }), Stop);
+        Assert.Equal("review/base", restored[1].GetProperty("result").GetProperty("summaries")[0]
+            .GetProperty("targetBranch").GetString());
         var query = Request("git.inspect", new { projectId });
         var inspected = await Exchange(Init, query,
             Request("git.inspect", new { projectId = Guid.CreateVersion7() }),

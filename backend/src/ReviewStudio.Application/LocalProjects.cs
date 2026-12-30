@@ -4,7 +4,13 @@ public sealed record RepositoryPreview(string name, string headSha);
 public sealed record LocalProject(Guid projectId, string name, string headSha, string description);
 public sealed record CommitReference(string HeadSha, string? Branch);
 public sealed record GitInspection(Guid projectId, string headSha, string? branch, bool changed);
-public interface ICommitProbe { CommitReference ReadReference(string root); }
+public sealed record BranchSelection(Guid projectId, string branch, string headSha);
+public interface IBranchStore { void Save(Guid id, string path, string branch); }
+public interface ICommitProbe
+{
+    CommitReference ReadReference(string root);
+    string BranchTip(string root, string name);
+}
 public interface IProjectCatalog
 {
     (string Path, string HeadSha)? Find(Guid id);
@@ -40,6 +46,16 @@ public sealed class LocalProjects(ICommitProbe probe, IProjectCatalog catalog)
              !SourceScreen.Allows(branch)))
             throw new InvalidDataException();
         return new(id, current.HeadSha, current.Branch, current.HeadSha != saved.HeadSha);
+    }
+
+    public BranchSelection UpdateBranch(Guid id, string branch, IBranchStore store)
+    {
+        if (id.Version != 7 || !GitRef.Valid(branch)) throw new InvalidDataException();
+        var saved = catalog.Find(id) ?? throw new KeyNotFoundException();
+        ValidatedName(saved.Path);
+        var tip = probe.BranchTip(saved.Path, branch);
+        store.Save(id, saved.Path, branch);
+        return new(id, branch, tip);
     }
 
     public LocalProject Register(string path, string expected, string description)

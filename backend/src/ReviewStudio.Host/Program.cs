@@ -192,7 +192,7 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                 limit = Math.Min(requested, limit);
                 Reply(new { protocolVersion = "1.0", backendVersion = "0.1.0", maxFrameBytes = limit,
                     workspace.Runtime.gitAvailable, workspace.Runtime.gitVersion, appDataDir = directory,
-                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel", "projects.inspect", "projects.register", "projects.list", "workspace.bootstrap", "settings.update", "projects.updateInstructions", "git.inspect" } });
+                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel", "projects.inspect", "projects.register", "projects.list", "workspace.bootstrap", "settings.update", "projects.updateInstructions", "git.inspect", "projects.updateBranch" } });
                 ready = true;
                 return;
             }
@@ -200,6 +200,11 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
             using var sql = db.CreateCommand();
             switch (method)
             {
+                case "projects.updateBranch" when Shape(p, "projectId", "branch") &&
+                    p.GetProperty("projectId").TryGetGuid(out var branchId) &&
+                    p.GetProperty("branch").GetString() is string targetBranch:
+                    Reply(projects.UpdateBranch(branchId, targetBranch, new BranchStore(db)));
+                    break;
                 case "git.inspect" when Shape(p, "projectId") &&
                     p.GetProperty("projectId").TryGetGuid(out var registeredId):
                     Reply(projects.InspectRegistered(registeredId));
@@ -227,7 +232,7 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                         Error(id, -32602, "Instructions exceed negotiated frame");
                     else Reply(workspace.SaveInstructions(change));
                     break;
-                case "git.inspect" or "workspace.bootstrap" or "settings.update" or "projects.updateInstructions":
+                case "projects.updateBranch" or "git.inspect" or "workspace.bootstrap" or "settings.update" or "projects.updateInstructions":
                     Error(id, -32602, "Invalid params");
                     break;
                 case "projects.inspect" when Shape(p, "repoPath") &&

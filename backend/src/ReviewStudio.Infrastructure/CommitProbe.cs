@@ -28,8 +28,14 @@ public sealed class CommitProbe : ICommitProbe
             ValidateOid(head);
             return null;
         }
+        CheckDirectRef(metadata, head[5..]);
+        return head["ref: refs/heads/".Length..];
+    }
+
+    private static void CheckDirectRef(string metadata, string reference)
+    {
         var current = metadata;
-        var parts = head[5..].Split('/');
+        var parts = reference.Split('/');
         for (int i = 0; i < parts.Length; i++)
         {
             var part = parts[i];
@@ -42,7 +48,6 @@ public sealed class CommitProbe : ICommitProbe
             if (i + 1 == parts.Length) ValidateOid(ReadRef(current));
             else DirectoryOnly(current);
         }
-        return head["ref: refs/heads/".Length..];
     }
 
     private static string ReadRef(string path)
@@ -61,7 +66,15 @@ public sealed class CommitProbe : ICommitProbe
 
     public string ReadHead(string root) => ReadReference(root).HeadSha;
 
-    public CommitReference ReadReference(string root)
+    public CommitReference ReadReference(string root) => Resolve(root, null);
+
+    public string BranchTip(string root, string name)
+    {
+        if (!GitRef.Valid(name)) throw new InvalidDataException();
+        return Resolve(root, "refs/heads/" + name).HeadSha;
+    }
+
+    private static CommitReference Resolve(string root, string? reference)
     {
         if (OperatingSystem.IsWindows() &&
             (root[2..].Contains(':') || new DriveInfo(root[..3]).DriveType != DriveType.Fixed))
@@ -75,15 +88,30 @@ public sealed class CommitProbe : ICommitProbe
         foreach (var item in new[] { "commondir", "objects/info/alternates" })
             if (Path.Exists(Path.Combine(metadata, item))) throw new InvalidDataException();
 
-        // Resolve only the fixed HEAD expression. Never check out a tree, invoke hooks or fetch objects.
+        if (reference != null) CheckDirectRef(metadata, reference);
+        var sha = reference == null
+            ? Git(metadata, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+            : Git(metadata, "show-ref", "--verify", "--hash", reference);
+        ValidateOid(sha);
+        if (reference != null)
+        {
+            CheckDirectRef(metadata, reference);
+            if (Git(metadata, "cat-file", "-t", sha) != "commit") throw new InvalidDataException();
+        }
+        if (branch != CheckMetadata(metadata)) throw new InvalidDataException();
+        return new(sha, branch);
+    }
+
+    private static string Git(string metadata, params string[] args)
+    {
         var start = new ProcessStartInfo("git")
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             ArgumentList = { "--no-replace-objects", "--git-dir", metadata,
-                "-c", "core.fsmonitor=false", "-c", "core.hooksPath=",
-                "rev-parse", "--verify", "--quiet", "HEAD^{commit}" }
+                "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" }
         };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
         start.Environment.Clear();
         foreach (var key in new[] { "PATH", "SystemRoot", "WINDIR" })
             if (Environment.GetEnvironmentVariable(key) is string value) start.Environment[key] = value;
@@ -99,11 +127,8 @@ public sealed class CommitProbe : ICommitProbe
             git.Kill(true);
             throw new InvalidDataException();
         }
-        var sha = git.StandardOutput.ReadToEnd().TrimEnd('\r', '\n');
-        if (git.ExitCode != 0 || sha.Length is not (40 or 64) || !sha.All(char.IsAsciiHexDigitLower))
-            throw new InvalidDataException();
-        if (branch != CheckMetadata(metadata)) throw new InvalidDataException();
-        return new(sha, branch);
+        if (git.ExitCode != 0) throw new InvalidDataException();
+        return git.StandardOutput.ReadToEnd().TrimEnd('\r', '\n');
     }
 
     private static IEnumerable<string> Ancestors(DirectoryInfo dir)
