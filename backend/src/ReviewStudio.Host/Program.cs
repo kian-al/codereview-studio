@@ -7,26 +7,15 @@ if (args is not ["--data-dir", var directory] || !Path.IsPathFullyQualified(dire
     return 2;
 try
 {
-    Directory.CreateDirectory(directory);
-    var settings = new SqliteConnectionStringBuilder
-    {
-        DataSource = Path.Combine(directory, "verification.sqlite"),
-        Pooling = false,
-        DefaultTimeout = 1
-    };
-    using var db = new SqliteConnection(settings.ToString());
-    db.Open();
-    using var sql = db.CreateCommand();
-    sql.CommandText = """
-        PRAGMA journal_mode=WAL;
-        CREATE TABLE IF NOT EXISTS startup(id INTEGER PRIMARY KEY CHECK(id=1), launches INTEGER NOT NULL);
-        INSERT INTO startup VALUES(1,1) ON CONFLICT(id) DO UPDATE SET launches=launches+1
-        WHERE typeof(launches)='integer' AND launches BETWEEN 1 AND 4294967294;
-        """;
-    if (sql.ExecuteNonQuery() != 1) throw new InvalidDataException();
+    using var db = WorkspaceStore.Open(directory);
     using var input = Console.OpenStandardInput();
     using var output = Console.OpenStandardOutput();
     return new Session(db, directory, output).Run(input) ? 0 : 3;
+}
+catch (StorageRefusedException failure)
+{
+    Console.Error.WriteLine($"Storage preflight: {failure.Issue}");
+    return 1;
 }
 catch (Exception)
 {

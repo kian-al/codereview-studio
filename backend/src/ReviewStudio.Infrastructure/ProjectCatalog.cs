@@ -7,33 +7,7 @@ public sealed class ProjectCatalog : IProjectCatalog
 {
     private readonly SqliteConnection db;
 
-    public ProjectCatalog(SqliteConnection connection)
-    {
-        db = connection;
-        using var tx = db.BeginTransaction();
-        using var cmd = db.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = "PRAGMA user_version";
-        switch ((long)cmd.ExecuteScalar()!)
-        {
-            case 0:
-                cmd.CommandText = """
-                    CREATE TABLE projects(
-                        id TEXT PRIMARY KEY NOT NULL,
-                        path TEXT UNIQUE NOT NULL,
-                        name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 255),
-                        head_sha TEXT NOT NULL CHECK(length(head_sha) IN (40,64)),
-                        description TEXT NOT NULL CHECK(length(description)<=256)
-                    ) STRICT;
-                    PRAGMA user_version=1;
-                    """;
-                cmd.ExecuteNonQuery();
-                break;
-            case 1: break;
-            default: throw new InvalidDataException();
-        }
-        tx.Commit();
-    }
+    public ProjectCatalog(SqliteConnection connection) => db = connection;
 
     private static LocalProject Read(SqliteDataReader row) =>
         new(row.GetGuid(0), row.GetString(1), row.GetString(2), row.GetString(3));

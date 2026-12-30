@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import json
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -44,12 +45,27 @@ class StorageAcceptance(unittest.TestCase):
     def snapshot(self):
         return {p.name: p.read_bytes() for p in self.root.glob("verification.sqlite*")}
 
-    def reject(self):
+    def reject(self, reason=None):
         before = self.snapshot()
         result = self.run_host()
         self.assertEqual(before, self.snapshot(), "startup changed fixture bytes or companions")
         self.assertEqual(result.returncode, 1)
         self.assertFalse(result.stdout)
+        if reason:
+            self.assertIn(reason.encode(), result.stderr)
+
+    def test_legacy_schemas_require_offline_import(self):
+        for source, reason in (("server/db.ts", "LegacyNode"),
+                               ("backend/CodeReviewStudio.Backend/Storage/SqliteStore.cs", "LegacyDotNet")):
+            with self.subTest(source=source):
+                sql = (Path(__file__).resolve().parents[1] / source).read_text(encoding="utf-8")
+                with closing(sqlite3.connect(self.path)) as db:
+                    for statement in re.findall(r"CREATE TABLE IF NOT EXISTS \w+\s*\(.*?\);", sql, re.S):
+                        db.executescript(statement)
+                    db.execute("INSERT INTO schema_migrations VALUES (1,'initial_core_schema','fixture')")
+                    db.commit()
+                self.reject(reason)
+                self.path.unlink()
 
     def seed(self, extra=""):
         with closing(sqlite3.connect(self.path)) as db:
