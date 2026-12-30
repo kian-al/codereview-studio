@@ -68,16 +68,16 @@ internal static class WorkspaceCore
         if (cmd.ExecuteScalar() != null) throw new StorageRefusedException(StorageIssue.Malformed);
     }
 
-    internal static void Verify(SqliteCommand cmd, IReadOnlyDictionary<string, string> definitions)
+    internal static void Verify(SqliteCommand cmd, IReadOnlyDictionary<string, string> definitions, string projects = Projects, int migrations = 1)
     {
         bool Matches(string name, string sql) =>
             definitions.GetValueOrDefault(name)?.ReplaceLineEndings("\n") == sql.ReplaceLineEndings("\n");
         if (definitions.Count != 4 || !Matches("schema_migrations", History) ||
-            !Matches("app_settings", Settings) || !Matches("projects", Projects))
+            !Matches("app_settings", Settings) || !Matches("projects", projects))
             throw new StorageRefusedException(StorageIssue.Unrecognized);
-        cmd.CommandText = """
+        cmd.CommandText = $"""
             SELECT checksum FROM schema_migrations WHERE version=2 AND name='workspace_core'
-                AND (SELECT count(*) FROM schema_migrations)=1
+                AND (SELECT count(*) FROM schema_migrations)={migrations}
                 AND EXISTS(SELECT 1 FROM app_settings WHERE id=1);
             """;
         if (cmd.ExecuteScalar() as string != Checksum)

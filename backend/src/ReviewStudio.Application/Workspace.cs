@@ -4,11 +4,11 @@ public sealed record GitRuntime(bool gitAvailable, string? gitVersion);
 public interface IGitRuntimeProbe { GitRuntime Read(); }
 public sealed record WorkspaceSettings(int tokenBudget, int maxConcurrency);
 public sealed record ProjectInstructions(Guid projectId, string instructions);
-public sealed record ProjectSummary(Guid projectId, string name, string headSha, string description, string instructions);
+public sealed record ProjectSummary(Guid projectId, string name, string headSha, string description, string instructions, string? targetBranch);
 public sealed record ConsentSummary(Guid projectId, bool diffAllowed, bool memoryAllowed);
 public sealed record WorkspacePage(string protocolVersion, GitRuntime runtime, ConsentSummary[] consents,
-    ProjectSummary[] summaries, string? nextCursor, WorkspaceSettings settings);
-public sealed record WorkspaceSnapshot(WorkspaceSettings Settings, IReadOnlyList<ProjectSummary> Projects);
+    ProjectSummary[] summaries, string? nextCursor, WorkspaceSettings settings, string revision);
+public sealed record WorkspaceSnapshot(WorkspaceSettings Settings, IReadOnlyList<ProjectSummary> Projects, long Revision);
 public interface IWorkspaceStore
 {
     WorkspaceSnapshot Snapshot();
@@ -27,7 +27,7 @@ public sealed class Workspace(IWorkspaceStore store, IGitRuntimeProbe git)
     {
         if (limit is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(limit));
         var snapshot = store.Snapshot();
-        if (previous is null || previous.Settings != snapshot.Settings ||
+        if (previous is null || previous.Revision != snapshot.Revision || previous.Settings != snapshot.Settings ||
             !previous.Projects.SequenceEqual(snapshot.Projects))
         {
             offsets.Clear();
@@ -39,6 +39,7 @@ public sealed class Workspace(IWorkspaceStore store, IGitRuntimeProbe git)
         var rows = snapshot.Projects.Skip(offset).Take(limit).ToArray();
         foreach (var row in rows)
         {
+            if (row.targetBranch is not null && !GitRef.Valid(row.targetBranch)) throw new InvalidDataException();
             if (!SourceScreen.Allows(row.name) || !SourceScreen.Allows(row.description))
                 throw new InvalidDataException();
             Validate(new(row.projectId, row.instructions));
@@ -51,7 +52,7 @@ public sealed class Workspace(IWorkspaceStore store, IGitRuntimeProbe git)
             offsets[next] = end;
         }
         // No active cloud providers or egress grants in this local-only slice.
-        return new("1.0", Runtime, [], rows, next, snapshot.Settings);
+        return new("1.0", Runtime, [], rows, next, snapshot.Settings, snapshot.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     public WorkspaceSettings SaveSettings(WorkspaceSettings value)

@@ -76,23 +76,25 @@ public sealed class ProjectCatalog : IProjectCatalog, IWorkspaceStore
         using var tx = db.BeginTransaction(deferred: true);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT token_budget,max_concurrency FROM app_settings WHERE id=1";
+        cmd.CommandText = "SELECT token_budget,max_concurrency,revision FROM app_settings CROSS JOIN workspace_revision WHERE app_settings.id=1 AND workspace_revision.id=1";
         WorkspaceSettings settings;
+        long revision;
         using (var row = cmd.ExecuteReader())
         {
             if (!row.Read()) throw new InvalidDataException();
+            revision = row.GetInt64(2);
             settings = new(row.GetInt32(0), row.GetInt32(1));
         }
-        cmd.CommandText = "SELECT id,name,head_sha,description,custom_instructions FROM projects ORDER BY rowid DESC LIMIT 101";
+        cmd.CommandText = "SELECT id,name,head_sha,description,custom_instructions,target_branch FROM projects ORDER BY rowid DESC LIMIT 101";
         var summaries = new List<ProjectSummary>();
         using (var row = cmd.ExecuteReader())
         {
             while (row.Read())
-                summaries.Add(new(row.GetGuid(0), row.GetString(1), row.GetString(2), row.GetString(3), row.GetString(4)));
+                summaries.Add(new(row.GetGuid(0), row.GetString(1), row.GetString(2), row.GetString(3), row.GetString(4), row.IsDBNull(5) ? null : row.GetString(5)));
         }
         if (summaries.Count > 100) throw new InvalidDataException();
         tx.Commit();
-        return new(settings, summaries);
+        return new(settings, summaries, revision);
     }
 
     public void Update(WorkspaceSettings settings)

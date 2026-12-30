@@ -39,7 +39,7 @@ public sealed class WorkspaceMigrationTests : IDisposable
             cmd.CommandText = "SELECT description || default_egress_policy FROM projects";
             Assert.Equal("keeplocal-only", cmd.ExecuteScalar());
             cmd.CommandText = "PRAGMA user_version";
-            Assert.Equal(2L, cmd.ExecuteScalar());
+            Assert.Equal(3L, cmd.ExecuteScalar());
             cmd.CommandText = "SELECT token_budget FROM app_settings WHERE max_concurrency=3";
             Assert.Equal(120000L, cmd.ExecuteScalar());
         }
@@ -51,6 +51,28 @@ public sealed class WorkspaceMigrationTests : IDisposable
         Assert.Equal(9L, check.ExecuteScalar());
         check.CommandText = "SELECT description FROM projects";
         Assert.Equal("keep", check.ExecuteScalar());
+    }
+
+    [Fact]
+    public void UpgradeVersionTwoPreservesDataAndBackup()
+    {
+        Seed();
+        using (var db = Open(FileName, SqliteOpenMode.ReadWrite))
+        using (var tx = db.BeginTransaction())
+        using (var cmd = db.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            WorkspaceCore.Apply(cmd, true);
+            tx.Commit();
+        }
+        using var migrated = WorkspaceStore.Open(dir.FullName);
+        using var query = migrated.CreateCommand();
+        query.CommandText = "SELECT description FROM projects WHERE target_branch IS NULL";
+        Assert.Equal("keep", query.ExecuteScalar());
+        using var backup = Open(FileName + ".bak", SqliteOpenMode.ReadOnly);
+        using var check = backup.CreateCommand();
+        check.CommandText = "PRAGMA user_version";
+        Assert.Equal(2L, check.ExecuteScalar());
     }
 
     [Fact]

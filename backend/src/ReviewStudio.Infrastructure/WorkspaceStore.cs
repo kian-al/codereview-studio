@@ -68,7 +68,7 @@ public static class WorkspaceStore
         // unverified original. Only SQLite's disposable copy may be touched here.
         var stamp = CatalogSnapshot.Fingerprint(path);
         bool fresh = stamp.Length == 0;
-        long expectedVersion = 2;
+        long expectedVersion = 3;
         if (fresh)
         {
             var stage = path + "." + Guid.NewGuid().ToString("N") + ".new";
@@ -80,6 +80,7 @@ public static class WorkspaceStore
                 cmd.CommandText = Startup + "; INSERT INTO startup VALUES(1,1);";
                 cmd.ExecuteNonQuery();
                 WorkspaceCore.Apply(cmd, false);
+                WorkspaceRevision.Apply(cmd);
                 Inspect(cmd);
                 tx.Commit();
             }
@@ -99,7 +100,7 @@ public static class WorkspaceStore
                     check.CommandText = "PRAGMA query_only=ON";
                     check.ExecuteNonQuery();
                     expectedVersion = Inspect(check);
-                    if (expectedVersion < 2) Backup(copy, path, expectedVersion);
+                    if (expectedVersion < 3) Backup(copy, path, expectedVersion);
                 }
                 catch (SqliteException) { throw new StorageRefusedException(StorageIssue.Malformed); }
             }
@@ -116,9 +117,10 @@ public static class WorkspaceStore
             cmd.Transaction = tx;
             var version = Inspect(cmd);
             if (version != expectedVersion) throw new StorageRefusedException(StorageIssue.Changed);
-            if (version < 2)
+            if (version < 3)
             {
-                WorkspaceCore.Apply(cmd, version == 1);
+                if (version < 2) WorkspaceCore.Apply(cmd, version == 1);
+                WorkspaceRevision.Apply(cmd);
                 Inspect(cmd);
             }
             if (!fresh)
@@ -178,7 +180,7 @@ public static class WorkspaceStore
     {
         cmd.CommandText = "PRAGMA user_version";
         long version = (long)cmd.ExecuteScalar()!;
-        if (version > 2) throw new StorageRefusedException(StorageIssue.Newer);
+        if (version > 3) throw new StorageRefusedException(StorageIssue.Newer);
         if (version < 0) throw new StorageRefusedException(StorageIssue.Unsupported);
         cmd.CommandText = "SELECT name,sql FROM sqlite_schema WHERE sql IS NOT NULL";
         var definitions = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -190,6 +192,7 @@ public static class WorkspaceStore
         }
         if (version < 2 && definitions.ContainsKey("schema_migrations"))
             throw new StorageRefusedException(ClassifyLegacy(cmd));
+        if (version == 3) WorkspaceRevision.Verify(cmd, definitions);
         if (version == 2) WorkspaceCore.Verify(cmd, definitions);
         if ((version < 2 && definitions.Count != version + 1) || definitions.GetValueOrDefault("startup") != Startup ||
             (version == 1 && definitions.GetValueOrDefault("projects")?.ReplaceLineEndings("\n") != Projects.ReplaceLineEndings("\n")))

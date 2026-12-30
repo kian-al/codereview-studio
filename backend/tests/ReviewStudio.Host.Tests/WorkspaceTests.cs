@@ -41,6 +41,24 @@ public sealed class WorkspaceTests : IDisposable
     }
 
     [Fact]
+    public void ConcurrentSettingsRoundTripInvalidatesCursor()
+    {
+        using var db = WorkspaceStore.Open(directory.FullName);
+        var catalog = new ProjectCatalog(db);
+        Register(catalog, "a");
+        Register(catalog, "b");
+        var reader = Open(db);
+        var page = reader.Bootstrap(limit: 1);
+        Assert.Equal("2", page.revision);
+        using var second = WorkspaceStore.Open(directory.FullName);
+        var writer = Open(second);
+        writer.SaveSettings(new(5000, 2));
+        writer.SaveSettings(page.settings);
+        Assert.Throws<ArgumentException>(() => reader.Bootstrap(page.nextCursor));
+        Assert.Equal("4", reader.Bootstrap().revision);
+    }
+
+    [Fact]
     public void LocalSettingsSurviveRestartAndRejectedWrites()
     {
         Guid id;
@@ -59,6 +77,7 @@ public sealed class WorkspaceTests : IDisposable
         }
         using var restarted = WorkspaceStore.Open(directory.FullName);
         var restored = Open(restarted).Bootstrap();
+        Assert.Equal("3", restored.revision);
         Assert.Equal(new WorkspaceSettings(200000, 8), restored.settings);
         var project = Assert.Single(restored.summaries);
         Assert.Equal(id, project.projectId);
