@@ -4,7 +4,7 @@ import { Button, EmptyState, GitHostBadge, Modal } from '../../components/ui/Pri
 import { inspectNativeStorage } from '../../services/nativeStorage';
 import {
   discardRepositorySelection, inspectRepository, bootstrapWorkspace, updateInstructions, updateLimits, pickNativeFolder, registerRepository, signalStorageReady,
-  type ReviewLimits, type WorkspaceProject, type RepositoryPreview,
+  checkRepository, type RepositoryHealth, type ReviewLimits, type WorkspaceProject, type RepositoryPreview,
 } from '../../services/rpcClient';
 import { ProjectsHeader } from './ProjectsHeader';
 
@@ -12,6 +12,7 @@ type Pending = RepositoryPreview & { repoPath: string };
 
 export default function NativeProjectsView() {
   const [projects, setProjects] = useState<WorkspaceProject[]>([]);
+  const [health, setHealth] = useState<RepositoryHealth>();
   const [limits, setLimits] = useState<ReviewLimits>();
   const [editing, setEditing] = useState(false);
   const [limitsError, setLimitsError] = useState(false);
@@ -80,6 +81,7 @@ export default function NativeProjectsView() {
         {...saved, instructions: rows.find(p => p.projectId === saved.projectId)?.instructions ?? ''},
         ...rows.filter(p => p.projectId !== saved.projectId),
       ]);
+      setHealth(undefined);
       select(saved.projectId);
       report(projects.some(p => p.projectId === saved.projectId)
         ? 'Project settings and commit updated locally.' : 'Project saved locally.');
@@ -102,6 +104,21 @@ export default function NativeProjectsView() {
       report('Import cancelled.');
     } catch {
       setCancelFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function check() {
+    if (!selected || busy) return;
+    setHealth(undefined);
+    setBusy(true);
+    report('Checking local repository...');
+    try {
+      setHealth(await checkRepository(selected));
+      report('Repository checked locally.');
+    } catch {
+      report('Could not verify the repository. Check its location and saved commit.');
     } finally {
       setBusy(false);
     }
@@ -159,7 +176,7 @@ export default function NativeProjectsView() {
     {selected ? <div className="grid lg:grid-cols-12 border-t border-[var(--crs-border)]">
       <div className="lg:col-span-5 bg-[var(--crs-nav-bg)] divide-y divide-[var(--crs-border)]">
         {projects.map(p => <button key={p.projectId} type="button" aria-current={p === selected}
-          disabled={busy} onClick={() => select(p.projectId)}
+          disabled={busy} onClick={() => { setHealth(undefined); select(p.projectId); report('Local workspace ready.'); }}
           className="flex items-center gap-2 w-full px-4 py-3.5 text-left hover:bg-[var(--crs-hover)] aria-current:bg-[var(--crs-active-row)]">
           <GitHostBadge host="local" showLabel={false} />
           <span className="truncate text-[13px] font-semibold">{p.name}</span>
@@ -173,6 +190,14 @@ export default function NativeProjectsView() {
         <p data-testid="saved-description" className="text-sm">{selected.description}</p>
         <h3 className="text-sm font-semibold">Commit at import</h3>
         <code data-testid="project-sha" className="text-xs">{selected.headSha}</code>
+        <div>
+          <Button size="sm" disabled={busy} data-testid="check-repository" onClick={check}>Check repository</Button>
+          {health && health.projectId === selected.projectId && <div className="mt-2 text-sm" data-testid="repository-health"
+            data-changed={health.changed} data-head-sha={health.headSha}>
+            <p>{health.changed ? 'HEAD differs from the imported commit.' : 'HEAD matches the imported commit.'}</p>
+            <p>{health.branch ?? 'Detached HEAD'} <code className="text-xs">{health.headSha}</code></p>
+          </div>}
+        </div>
         <label className="block text-sm font-semibold">Project instructions
           <textarea data-testid="project-instructions" className={fieldClass + ' font-normal'} rows={4}
             disabled={busy} maxLength={2000} value={drafts[selected.projectId] ?? selected.instructions}

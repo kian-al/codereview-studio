@@ -105,7 +105,7 @@ function validProject(value: unknown): value is RegisteredProject {
     && 'description' in value && typeof value.description === 'string' && value.description.length <= 256;
 }
 
-async function projectRequest(method: 'projects.inspect' | 'projects.register' | 'projects.list' | 'workspace.bootstrap' | 'settings.update' | 'projects.updateInstructions', params: Record<string, string | number>) {
+async function projectRequest(method: 'git.inspect' | 'projects.inspect' | 'projects.register' | 'projects.list' | 'workspace.bootstrap' | 'settings.update' | 'projects.updateInstructions', params: Record<string, string | number>) {
   const bridge = typeof window !== 'undefined' && window.__TAURI_INTERNALS__;
   if (!bridge) throw new Error('Native runtime required');
   return bridge.invoke('rpc_call', { method, params });
@@ -191,4 +191,23 @@ export async function updateInstructions(projectId: string, instructions: string
   const result = await projectRequest('projects.updateInstructions', {projectId, instructions});
   if (!result || typeof result !== 'object' || !('projectId' in result) || result.projectId !== projectId
     || !('instructions' in result) || result.instructions !== instructions) throw new Error('Instructions not confirmed');
+}
+
+export interface RepositoryHealth {
+  projectId: string;
+  headSha: string;
+  branch: string | null;
+  changed: boolean;
+}
+
+export async function checkRepository(project: RegisteredProject): Promise<RepositoryHealth> {
+  const {projectId} = project;
+  const result: unknown = await projectRequest('git.inspect', {projectId});
+  if (!result || typeof result !== 'object' || Object.keys(result).length !== 4
+    || !('projectId' in result) || result.projectId !== projectId
+    || !('headSha' in result) || typeof result.headSha !== 'string' || !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(result.headSha)
+    || !('branch' in result) || !(result.branch === null || typeof result.branch === 'string' && /^[A-Za-z0-9._/-]{1,255}$/.test(result.branch))
+    || !('changed' in result) || result.changed !== (result.headSha !== project.headSha))
+    throw new Error('Invalid repository status');
+  return {projectId, headSha: result.headSha, branch: result.branch, changed: result.changed};
 }
