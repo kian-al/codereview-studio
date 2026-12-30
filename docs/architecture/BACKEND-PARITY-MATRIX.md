@@ -1,5 +1,7 @@
 # CodeReview Studio — Node-to-.NET Backend Feature Parity Matrix
 
+> [F-025 and workspace checkpoint](../development/WORKSPACE-SERVICES.md) supersedes earlier progress counts. Eight of 33 production routes respond at 1ae606e. Native acceptance and production parity remain open.
+
 **Document Owner:** AGENT-01 (Principal Software Architect & Lead Developer)  
 **Phase:** R2 — Architecture Recovery Design  
 **Migration Rule:** The Node.js reference backend (`server/*.ts`) MUST NOT be deleted until every row below reaches **VERIFIED IN .NET 10** and passes the automated stdio parity suite.

@@ -1,5 +1,7 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
+> [F-025 and workspace checkpoint](../development/WORKSPACE-SERVICES.md) supersedes earlier progress counts. Eight of 33 production routes respond at 1ae606e. Native acceptance and production parity remain open.
+
 ## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
 
 5033803 is cleared for draft review only. Four of 33 target RPC names respond. No production parity or provider authorization.

@@ -1,5 +1,7 @@
 # CodeReview Studio — Canonical Desktop IPC & JSON-RPC 2.0 Contract
 
+> [F-025 and workspace checkpoint](../development/WORKSPACE-SERVICES.md) supersedes earlier progress counts. Eight of 33 production routes respond at 1ae606e. Native acceptance and production parity remain open.
+
 **Document Owner:** AGENT-01 (Principal Software Architect & Lead Developer)  
 **Protocol Version:** `1.0`  
 **Phase:** R2 — Architecture Recovery Design  

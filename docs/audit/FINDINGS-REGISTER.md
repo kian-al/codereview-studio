@@ -1,5 +1,7 @@
 # CodeReview Studio — Consolidated Findings Register (Phase R1)
 
+> [F-025 and workspace checkpoint](../development/WORKSPACE-SERVICES.md) supersedes earlier progress counts. Eight of 33 production routes respond at 1ae606e. Native acceptance and production parity remain open.
+
 ## Current review priority
 
 The historical observations below are retained for audit traceability. The independent Gate 0 verdict escalates F-015 to critical and F-018 and F-019 to high. The original missing Git metadata observation is obsolete. The remaining risks are open. See [the review](../reviews/gate-0/GATE-0-VERDICT.md) and [remediation plan](../development/REMEDIATION-ROADMAP.md).

@@ -1,5 +1,7 @@
 # Delivery register
 
+> [F-025 and workspace checkpoint](../development/WORKSPACE-SERVICES.md) supersedes earlier progress counts. Eight of 33 production routes respond at 1ae606e. Native acceptance and production parity remain open.
+
 ## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
 
 The reviewed head is codex/project-shell 5033803. The audit is local on codex/backend-parity-audit. Do not include audit commits in the Milestone A draft.

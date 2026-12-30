@@ -1,5 +1,7 @@
 # CodeReview Studio — Architecture Recovery & Remediation Roadmap
 
+> [F-025 and workspace checkpoint](../development/WORKSPACE-SERVICES.md) supersedes earlier progress counts. Eight of 33 production routes respond at 1ae606e. Native acceptance and production parity remain open.
+
 **Document Owner:** AGENT-01 (Principal Software Architect & Lead Developer)  
 **Review Gate Owner:** AGENT-02 (Independent Architecture & Security Reviewer)  
 **Status:** Proposed Plan — Execution blocked until AGENT-02 review approval and authorized local Windows/.NET/Rust build environment.

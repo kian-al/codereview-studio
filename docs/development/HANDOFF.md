@@ -1,5 +1,7 @@
 # Engineering handoff
 
+> [F-025 and workspace checkpoint](../development/WORKSPACE-SERVICES.md) supersedes earlier progress counts. Eight of 33 production routes respond at 1ae606e. Native acceptance and production parity remain open.
+
 ## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
 
 Resume the verified candidate at codex/project-shell 5033803. Keep the audit separate. Use the [prepared draft](DRAFT-PROJECT-SHELL.md) and rerun the documented tests on any new revision.
