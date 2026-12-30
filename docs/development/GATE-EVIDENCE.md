@@ -1,5 +1,7 @@
 # Security and desktop verification
 
+> [Current integration evidence](../development/REVISION-GATE.md) at e2c93fc supersedes historical route counts. Catalog v3 and local branch selection passed Windows process and Chrome checks. Nine of 33 production routes respond. Native acceptance remains open.
+
 ## Hosted evidence
 
 The owner is creating the [native validation draft](https://github.com/kian-al/codereview-studio/compare/develop...codex/native-validation?expand=1). At this checkpoint, GitHub returned no matching PR or workflow run for `58592ea49f4da653148fec7fd0d7069d303bc0ac`. Remote main and develop remained at `8d35761c5edd1d4fb12ea3bd1e95bd2eeb415764`.

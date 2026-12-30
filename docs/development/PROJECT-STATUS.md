@@ -1,6 +1,7 @@
 # CodeReview Studio — Takeover Engineering Status (Phases R0–R2)
 
-> [F-025 and workspace checkpoint](../development/WORKSPACE-SERVICES.md) supersedes earlier progress counts. Eight of 33 production routes respond at 1ae606e. Native acceptance and production parity remain open.
+> [Current integration evidence](../development/REVISION-GATE.md) at e2c93fc supersedes historical route counts. Catalog v3 and local branch selection passed Windows process and Chrome checks. Nine of 33 production routes respond. Native acceptance remains open.
+
 
 ## [Milestone A gates and Milestone B audit](BACKEND-AUDIT.md)
 

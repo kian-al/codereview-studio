@@ -1,5 +1,7 @@
 # Hosted native verification evidence
 
+> [Current integration evidence](../development/REVISION-GATE.md) at e2c93fc supersedes historical route counts. Catalog v3 and local branch selection passed Windows process and Chrome checks. Nine of 33 production routes respond. Native acceptance remains open.
+
 All four runs were pushes to codex/desktop-next. No workflow result is attributed to the owner's separate native-validation draft. Runner success here covers an unbundled diagnostic. It does not cover installed packages, actual folder interaction or production workflows. AGENT-02 independently checked the Windows and Linux runtime results for a8f6a7e and the earlier cross-platform build at ed05f76.
 
 ## Local diagnostic
