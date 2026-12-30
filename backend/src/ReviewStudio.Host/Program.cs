@@ -26,6 +26,7 @@ catch (Exception)
 sealed class Session(SqliteConnection db, string directory, Stream output)
 {
     private readonly LocalProjects projects = new(new CommitProbe(), new ProjectCatalog(db));
+    private readonly Workspace workspace = new(new ProjectCatalog(db), new GitRuntimeProbe());
     private int limit = 16 * 1024 * 1024;
     private bool ready;
     private bool done;
@@ -190,8 +191,8 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                 }
                 limit = Math.Min(requested, limit);
                 Reply(new { protocolVersion = "1.0", backendVersion = "0.1.0", maxFrameBytes = limit,
-                    gitAvailable = false, gitVersion = (string?)null, appDataDir = directory,
-                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel", "projects.inspect", "projects.register", "projects.list" } });
+                    workspace.Runtime.gitAvailable, workspace.Runtime.gitVersion, appDataDir = directory,
+                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel", "projects.inspect", "projects.register", "projects.list", "workspace.bootstrap", "settings.update", "projects.updateInstructions" } });
                 ready = true;
                 return;
             }
@@ -199,6 +200,32 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
             using var sql = db.CreateCommand();
             switch (method)
             {
+                case "workspace.bootstrap" when Shape(p) || Shape(p, "cursor") ||
+                    Shape(p, "limit") || Shape(p, "cursor", "limit"):
+                    string? cursor = null;
+                    if (p.TryGetProperty("cursor", out var token))
+                        cursor = token.GetString() ?? throw new InvalidDataException();
+                    int pageSize = p.TryGetProperty("limit", out var size) ? size.GetInt32() : 50;
+                    var page = workspace.Bootstrap(cursor, pageSize);
+                    if (JsonSerializer.SerializeToUtf8Bytes(page).Length + 64 >= Math.Min(limit, 2 * 1024 * 1024))
+                        Error(id, -32003, "Response too large");
+                    else Reply(page);
+                    break;
+                case "settings.update" when Shape(p, "tokenBudget", "maxConcurrency"):
+                    Reply(workspace.SaveSettings(new(p.GetProperty("tokenBudget").GetInt32(),
+                        p.GetProperty("maxConcurrency").GetInt32())));
+                    break;
+                case "projects.updateInstructions" when Shape(p, "projectId", "instructions") &&
+                    p.GetProperty("projectId").TryGetGuid(out var projectId) &&
+                    p.GetProperty("instructions").GetString() is string instructions:
+                    var change = new ProjectInstructions(projectId, instructions);
+                    if (JsonSerializer.SerializeToUtf8Bytes(change).Length + 64 > limit)
+                        Error(id, -32602, "Instructions exceed negotiated frame");
+                    else Reply(workspace.SaveInstructions(change));
+                    break;
+                case "workspace.bootstrap" or "settings.update" or "projects.updateInstructions":
+                    Error(id, -32602, "Invalid params");
+                    break;
                 case "projects.inspect" when Shape(p, "repoPath") &&
                     p.GetProperty("repoPath").GetString() is string path:
                     Reply(projects.Inspect(path));
@@ -237,8 +264,9 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                     break;
                 case "system.health" when Shape(p):
                     sql.CommandText = "SELECT launches FROM startup WHERE id=1";
-                    Reply(new { ok = true, launchCount = (long)sql.ExecuteScalar()!, gitAvailable = false,
-                        guidance = "Git disabled in verification host" });
+                    Reply(new { ok = true, launchCount = (long)sql.ExecuteScalar()!, workspace.Runtime.gitAvailable,
+                        workspace.Runtime.gitVersion, protocolVersion = "1.0",
+                        guidance = workspace.Runtime.gitAvailable ? "" : "Install Git and restart the desktop" });
                     break;
                 case "system.shutdown" when Shape(p) || (Shape(p, "timeoutMs") &&
                     p.GetProperty("timeoutMs").TryGetInt32(out var ms) && ms == 3000):
@@ -262,6 +290,8 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
         { Error(id, -32602, "Project unavailable"); }
         catch (InvalidOperationException)
         { Error(id, id.HasValue ? -32602 : -32600, "Invalid request"); }
+        catch (KeyNotFoundException)
+        { Error(id, -32001, "Project not found"); }
         catch (SqliteException)
         { Error(id, -32603, "Storage failure"); }
     }

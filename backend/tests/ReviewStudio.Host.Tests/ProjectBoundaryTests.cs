@@ -11,7 +11,7 @@ public sealed class ProjectBoundaryTests
         using var db = new SqliteConnection("Data Source=:memory:");
         db.Open();
         using var create = db.CreateCommand();
-        create.CommandText = WorkspaceStore.Projects;
+        create.CommandText = WorkspaceStore.CurrentProjects;
         create.ExecuteNonQuery();
         var catalog = new ProjectCatalog(db);
         var original = new LocalProject(Guid.CreateVersion7(), "Åbc", new string('a', 40), "initial");

@@ -3,7 +3,7 @@ using ReviewStudio.Application;
 
 namespace ReviewStudio.Infrastructure;
 
-public sealed class ProjectCatalog : IProjectCatalog
+public sealed class ProjectCatalog : IProjectCatalog, IWorkspaceStore
 {
     private readonly SqliteConnection db;
 
@@ -60,5 +60,47 @@ public sealed class ProjectCatalog : IProjectCatalog
         var items = new List<LocalProject>();
         while (rows.Read()) items.Add(Read(rows));
         return items;
+    }
+
+    public WorkspaceSnapshot Snapshot()
+    {
+        using var tx = db.BeginTransaction(deferred: true);
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = "SELECT token_budget,max_concurrency FROM app_settings WHERE id=1";
+        WorkspaceSettings settings;
+        using (var row = cmd.ExecuteReader())
+        {
+            if (!row.Read()) throw new InvalidDataException();
+            settings = new(row.GetInt32(0), row.GetInt32(1));
+        }
+        cmd.CommandText = "SELECT id,name,head_sha,description,custom_instructions FROM projects ORDER BY rowid DESC LIMIT 101";
+        var summaries = new List<ProjectSummary>();
+        using (var row = cmd.ExecuteReader())
+        {
+            while (row.Read())
+                summaries.Add(new(row.GetGuid(0), row.GetString(1), row.GetString(2), row.GetString(3), row.GetString(4)));
+        }
+        if (summaries.Count > 100) throw new InvalidDataException();
+        tx.Commit();
+        return new(settings, summaries);
+    }
+
+    public void Update(WorkspaceSettings settings)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE app_settings SET token_budget=$budget,max_concurrency=$workers WHERE id=1";
+        cmd.Parameters.AddWithValue("$budget", settings.tokenBudget);
+        cmd.Parameters.AddWithValue("$workers", settings.maxConcurrency);
+        if (cmd.ExecuteNonQuery() != 1) throw new InvalidDataException();
+    }
+
+    public bool Update(ProjectInstructions value)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE projects SET custom_instructions=$text WHERE id=$id";
+        cmd.Parameters.AddWithValue("$text", value.instructions);
+        cmd.Parameters.AddWithValue("$id", value.projectId.ToString("D"));
+        return cmd.ExecuteNonQuery() == 1;
     }
 }
