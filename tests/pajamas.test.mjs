@@ -166,12 +166,13 @@ for (const width of [390, 768, 900]) {
 }
 
 test('PDS-06 keyboard scrolling reaches the end of the prompt', async t => {
-  const page = await fixture(t);
+  const page = await fixture(t, 1280, 480);
   await go(page, 'Project Rules');
   await button(page, 'Copy').focus();
   await page.keyboard.press('Tab');
   const prompt = page.locator('main pre');
   assert.ok(await prompt.evaluate(el => document.activeElement.contains(el)));
+  assert.ok(await page.evaluate(() => document.activeElement.scrollHeight > document.activeElement.clientHeight), 'Prompt must overflow before pressing End');
   await page.keyboard.press('End');
   await page.waitForFunction(() => {
     const region = document.activeElement;
