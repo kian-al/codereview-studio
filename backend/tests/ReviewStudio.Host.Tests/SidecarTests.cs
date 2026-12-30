@@ -5,7 +5,15 @@ using Xunit;
 public sealed class SidecarTests : IDisposable
 {
     private readonly DirectoryInfo dir = Directory.CreateTempSubdirectory("crs-");
-    public void Dispose() => dir.Delete(true);
+    public void Dispose()
+    {
+        // Git marks loose objects read-only on Windows.
+        if (OperatingSystem.IsWindows())
+            foreach (var file in dir.EnumerateFiles("*", new EnumerationOptions
+                     { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                if (file.IsReadOnly) file.IsReadOnly = false;
+        dir.Delete(true);
+    }
 
     private const string Init = """{"jsonrpc":"2.0","id":1,"method":"system.initialize","params":{"protocolVersion":"1.0","clientVersion":"test","maxFrameBytes":4096}}""";
     private const string Health = """{"jsonrpc":"2.0","id":2,"method":"system.health","params":{}}""";
