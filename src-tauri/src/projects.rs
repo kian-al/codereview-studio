@@ -3,6 +3,7 @@ use serde_json::Value;
 
 #[derive(Default)]
 pub struct Selection {
+    pending: Option<std::sync::Arc<()>>,
     pub path: Option<String>,
     pub head: Option<String>,
 }
@@ -10,6 +11,21 @@ pub struct Selection {
 const INVALID: Fault = Fault::new(-32602, "Invalid project selection");
 
 impl Selection {
+    pub fn begin(&mut self) -> std::sync::Arc<()> {
+        let ticket = std::sync::Arc::new(());
+        *self = Self { pending: Some(ticket.clone()), ..Self::default() };
+        ticket
+    }
+
+    pub fn finish(&mut self, ticket: &std::sync::Arc<()>, path: Option<String>) -> Option<String> {
+        if !self.pending.as_ref().is_some_and(|active| std::sync::Arc::ptr_eq(active, ticket)) {
+            return None;
+        }
+        self.pending = None;
+        self.path.clone_from(&path);
+        path
+    }
+
     pub fn authorize(&mut self, method: &str, params: &Value) -> Result<(), Fault> {
         let fields = params.as_object().ok_or(INVALID)?;
         let path = self.path.as_deref().ok_or(INVALID)?;
@@ -74,6 +90,20 @@ pub fn validate(method: &str, value: &Value) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn discard_and_replacement_invalidate_pending_picker_callbacks() {
+        let mut grant = Selection::default();
+        let cancelled = grant.begin();
+        grant = Selection::default();
+        assert_eq!(grant.finish(&cancelled, Some("old".into())), None);
+        let replaced = grant.begin();
+        let latest = grant.begin();
+        assert_eq!(grant.finish(&replaced, Some("old".into())), None);
+        assert!(grant.path.is_none());
+        assert_eq!(grant.finish(&latest, Some("new".into())).as_deref(), Some("new"));
+        assert_eq!(grant.path.as_deref(), Some("new"));
+    }
 
     #[test]
     fn registration_requires_picker_and_inspected_head_and_consumes_grant() {

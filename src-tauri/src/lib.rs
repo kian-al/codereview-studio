@@ -93,11 +93,25 @@ async fn pick_repository_folder(
     window: WebviewWindow,
     picker: State<'_, Picker>,
 ) -> Result<Option<String>, &'static str> {
-    let mut selected = picker.try_lock().map_err(|_| "Picker busy")?;
-    *selected = projects::Selection::default();
+    if window.label() != "main" {
+        return Err("Picker unavailable");
+    }
+    let ticket = picker.try_lock().map_err(|_| "Picker busy")?.begin();
     let path = folder::pick(window).await?;
-    selected.path.clone_from(&path);
-    Ok(path)
+    let mut selected = picker.lock().await;
+    Ok(selected.finish(&ticket, path))
+}
+
+#[tauri::command]
+async fn discard_repository_selection(
+    window: WebviewWindow,
+    picker: State<'_, Picker>,
+) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("Picker unavailable");
+    }
+    *picker.lock().await = projects::Selection::default();
+    Ok(())
 }
 
 pub fn run() {
@@ -123,9 +137,9 @@ pub fn run() {
         {
             view.eval(include_str!("../../tests/project-webview.js")).expect("CI injection failed");
         }
-    }).invoke_handler(tauri::generate_handler![rpc_call, verification_ready, pick_repository_folder, project_verified]);
+    }).invoke_handler(tauri::generate_handler![rpc_call, verification_ready, pick_repository_folder, discard_repository_selection, project_verified]);
     #[cfg(not(feature = "ci-webview"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![rpc_call, verification_ready, pick_repository_folder]);
+    let builder = builder.invoke_handler(tauri::generate_handler![rpc_call, verification_ready, pick_repository_folder, discard_repository_selection]);
     builder.build(tauri::generate_context!())
         .expect("Desktop initialization failed")
         .run(|app, event| {
