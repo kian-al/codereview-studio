@@ -11,6 +11,10 @@ pub async fn pick(window: tauri::WebviewWindow) -> Result<Option<String>, &'stat
     if window.label() != "main" {
         return Err(FAILED);
     }
+    #[cfg(all(unix, feature = "ci-webview"))]
+    if let Some(path) = std::env::var_os("CRS_TEST_REPO") {
+        return validate(Path::new(&path)).map(Some);
+    }
     let permit = DIALOG.try_acquire().map_err(|_| FAILED)?;
     let (send, receive) = oneshot::channel();
     window.dialog().file().set_parent(&window)

@@ -1,28 +1,76 @@
 mod folder;
 mod sidecar;
+mod projects;
 
 use serde_json::Value;
 use sidecar::{Fault, Supervisor};
 use tauri::{Manager, RunEvent, State, WebviewWindow};
 
+type Picker = tokio::sync::Mutex<projects::Selection>;
+
 #[tauri::command]
 async fn rpc_call(
     window: WebviewWindow,
     state: State<'_, Supervisor>,
+    picker: State<'_, Picker>,
     method: String,
     params: Value,
 ) -> Result<Value, Fault> {
-    if window.label() != "main" || !matches!(method.as_str(), "system.health" | "storage.status") {
+    if window.label() != "main" {
         return Err(Fault::new(-32601, "Method unavailable"));
     }
-    if params != serde_json::json!({}) {
-        return Err(Fault::new(-32602, "Invalid parameters"));
+    match method.as_str() {
+        "system.health" | "storage.status" | "projects.list" => {
+            if params != serde_json::json!({}) {
+                return Err(Fault::new(-32602, "Invalid parameters"));
+            }
+            state.call(&method, params).await
+        }
+        "projects.inspect" | "projects.register" => {
+            let mut selected = picker.try_lock().map_err(|_| Fault::new(-32003, "Picker busy"))?;
+            selected.authorize(&method, &params)?;
+            let result = state.call(&method, params).await?;
+            if method == "projects.inspect" {
+                selected.head = result["headSha"].as_str().map(str::to_owned);
+            }
+            Ok(result)
+        }
+        _ => Err(Fault::new(-32601, "Method unavailable")),
     }
-    state.probe(&method).await
 }
 
 #[tauri::command]
 async fn verification_ready(
+    window: WebviewWindow,
+    state: State<'_, Supervisor>,
+    launch_count: u32,
+) -> Result<(), Fault> {
+    #[cfg(feature = "ci-webview")]
+    if fixture() {
+        return Ok(());
+    }
+    ready(window, state, launch_count).await
+}
+
+#[cfg(feature = "ci-webview")]
+fn fixture() -> bool {
+    std::env::var_os("CRS_TEST_REPO").is_some()
+}
+
+#[cfg(feature = "ci-webview")]
+#[tauri::command]
+async fn project_verified(
+    window: WebviewWindow,
+    state: State<'_, Supervisor>,
+    launch_count: u32,
+) -> Result<(), Fault> {
+    if !fixture() {
+        return Err(Fault::new(-32601, "Method unavailable"));
+    }
+    ready(window, state, launch_count).await
+}
+
+async fn ready(
     window: WebviewWindow,
     state: State<'_, Supervisor>,
     launch_count: u32,
@@ -41,21 +89,44 @@ async fn verification_ready(
 }
 
 #[tauri::command]
-async fn pick_repository_folder(window: WebviewWindow) -> Result<Option<String>, &'static str> {
-    folder::pick(window).await
+async fn pick_repository_folder(
+    window: WebviewWindow,
+    picker: State<'_, Picker>,
+) -> Result<Option<String>, &'static str> {
+    let mut selected = picker.try_lock().map_err(|_| "Picker busy")?;
+    *selected = projects::Selection::default();
+    let path = folder::pick(window).await?;
+    selected.path.clone_from(&path);
+    Ok(path)
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(Picker::default())
         .setup(|app| {
             let data = app.path().app_data_dir()?;
+            #[cfg(feature = "ci-webview")]
+            let data = if fixture() {
+                std::path::PathBuf::from(std::env::var("RUNNER_TEMP")?).join("crs-shell-test")
+            } else {
+                data
+            };
             std::fs::create_dir_all(&data)?;
             app.manage(Supervisor::new(std::env::current_exe()?, data)?);
             Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![rpc_call, verification_ready, pick_repository_folder])
-        .build(tauri::generate_context!())
+        });
+    #[cfg(feature = "ci-webview")]
+    let builder = builder.on_page_load(|view, payload| {
+        if fixture() && view.label() == "main"
+            && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished)
+        {
+            view.eval(include_str!("../../tests/project-webview.js")).expect("CI injection failed");
+        }
+    }).invoke_handler(tauri::generate_handler![rpc_call, verification_ready, pick_repository_folder, project_verified]);
+    #[cfg(not(feature = "ci-webview"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![rpc_call, verification_ready, pick_repository_folder]);
+    builder.build(tauri::generate_context!())
         .expect("Desktop initialization failed")
         .run(|app, event| {
             if let RunEvent::Exit = event {

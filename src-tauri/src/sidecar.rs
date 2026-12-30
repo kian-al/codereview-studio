@@ -60,7 +60,7 @@ impl Supervisor {
         })
     }
 
-    pub async fn probe(&self, method: &str) -> Result<Value, Fault> {
+    pub async fn call(&self, method: &str, params: Value) -> Result<Value, Fault> {
         let _permit = self.admission.try_acquire()
             .map_err(|_| Fault::new(-32003, "Sidecar busy"))?;
         let transaction = async {
@@ -80,11 +80,18 @@ impl Supervisor {
                 if *self.stopping.borrow() {
                     return Err(EXIT);
                 }
-                slot.as_ref().ok_or(EXIT)?.request(method, json!({}))?
+                slot.as_ref().ok_or(EXIT)?.request(method, params)?
             };
             // No session lock held across the correlated round trip.
             let mux = ticket.mux.clone();
             let raw = ticket.receive().await?;
+            if method.starts_with("projects.") {
+                if crate::projects::validate(method, &raw) {
+                    return Ok(raw);
+                }
+                mux.close(INVALID);
+                return Err(INVALID);
+            }
             match mux.record(method, raw) {
                 Ok(value) => Ok(value),
                 Err(fault) => {
