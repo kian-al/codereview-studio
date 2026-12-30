@@ -19,7 +19,7 @@ try
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS startup(id INTEGER PRIMARY KEY CHECK(id=1), launches INTEGER NOT NULL);
         INSERT INTO startup VALUES(1,1) ON CONFLICT(id) DO UPDATE SET launches=launches+1
-        WHERE typeof(launches)='integer' AND launches BETWEEN 1 AND 9223372036854775806;
+        WHERE typeof(launches)='integer' AND launches BETWEEN 1 AND 4294967294;
         """;
     if (sql.ExecuteNonQuery() != 1) throw new InvalidDataException();
     using var input = Console.OpenStandardInput();

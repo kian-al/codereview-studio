@@ -41,8 +41,28 @@ public sealed class SidecarTests : IDisposable
         finally { if (!process.HasExited) process.Kill(); }
     }
 
+    [Fact]
+    public async Task CanReachMaximumNativeLaunchCount()
+    {
+        await Exchange(Init, Stop);
+        using var db = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(dir.FullName, "verification.sqlite"),
+            Pooling = false
+        }.ToString());
+        db.Open();
+        using var sql = db.CreateCommand();
+        sql.CommandText = "UPDATE startup SET launches=4294967294";
+        Assert.Equal(1, sql.ExecuteNonQuery());
+        db.Close();
+        var replies = await Exchange(Init, Health, Stop);
+        Assert.Equal(uint.MaxValue, replies[1].GetProperty("result").GetProperty("launchCount").GetUInt32());
+    }
+
     [Theory]
     [InlineData("invalid")]
+    [InlineData("0")]
+    [InlineData("4294967295")]
     [InlineData("-1")]
     [InlineData("9223372036854775807")]
     public async Task RejectsInvalidLaunchCounterWithoutMutatingIt(string value)
