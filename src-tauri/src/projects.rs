@@ -18,7 +18,7 @@ impl Selection {
     }
 
     pub fn finish(&mut self, ticket: &std::sync::Arc<()>, path: Option<String>) -> Option<String> {
-        if !self.pending.as_ref().is_some_and(|active| std::sync::Arc::ptr_eq(active, ticket)) {
+        if self.pending.as_ref().is_none_or(|active| !std::sync::Arc::ptr_eq(active, ticket)) {
             return None;
         }
         self.pending = None;
