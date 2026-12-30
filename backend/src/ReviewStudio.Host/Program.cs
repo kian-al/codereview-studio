@@ -1,3 +1,5 @@
+using ReviewStudio.Application;
+using ReviewStudio.Infrastructure;
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
@@ -34,6 +36,7 @@ catch (Exception)
 
 sealed class Session(SqliteConnection db, string directory, Stream output)
 {
+    private readonly LocalProjects projects = new(new CommitProbe(), new ProjectCatalog(db));
     private int limit = 16 * 1024 * 1024;
     private bool ready;
     private bool done;
@@ -199,7 +202,7 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
                 limit = Math.Min(requested, limit);
                 Reply(new { protocolVersion = "1.0", backendVersion = "0.1.0", maxFrameBytes = limit,
                     gitAvailable = false, gitVersion = (string?)null, appDataDir = directory,
-                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel" } });
+                    osCredentialBackend = "unavailable", capabilities = new[] { "system.health", "system.shutdown", "storage.status", "system.cancel", "projects.inspect", "projects.register", "projects.list" } });
                 ready = true;
                 return;
             }
@@ -207,6 +210,25 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
             using var sql = db.CreateCommand();
             switch (method)
             {
+                case "projects.inspect" when Shape(p, "repoPath") &&
+                    p.GetProperty("repoPath").GetString() is string path:
+                    Reply(projects.Inspect(path));
+                    break;
+                case "projects.register" when Shape(p, "repoPath", "headSha", "description") &&
+                    p.GetProperty("repoPath").GetString() is string root &&
+                    p.GetProperty("headSha").GetString() is string expected &&
+                    p.GetProperty("description").GetString() is string description:
+                    Reply(projects.Register(root, expected, description));
+                    break;
+                case "projects.list" when Shape(p):
+                    var result = new { projects = projects.List() };
+                    if (JsonSerializer.SerializeToUtf8Bytes(result).Length + 64 > limit)
+                        Error(id, -32003, "Response too large");
+                    else Reply(result);
+                    break;
+                case "projects.inspect" or "projects.register" or "projects.list":
+                    Error(id, -32602, "Invalid params");
+                    break;
                 case "storage.status" when Shape(p):
                     Start(key, new(1, 30000));
                     break;
@@ -247,6 +269,8 @@ sealed class Session(SqliteConnection db, string directory, Stream output)
         }
         catch (Exception ex) when (ex is JsonException or System.Text.DecoderFallbackException)
         { Error(null, -32700, "Parse error"); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception or FormatException)
+        { Error(id, -32602, "Project unavailable"); }
         catch (InvalidOperationException)
         { Error(id, id.HasValue ? -32602 : -32600, "Invalid request"); }
         catch (SqliteException)

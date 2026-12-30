@@ -42,6 +42,52 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
+    public async Task RegisterOnlyConfirmedCommitAndRestoreSettings()
+    {
+        var repoPath = dir.CreateSubdirectory("example repository").FullName;
+        if (OperatingSystem.IsMacOS() && repoPath.StartsWith("/var/")) repoPath = "/private" + repoPath;
+        void Git(params string[] args)
+        {
+            var start = new ProcessStartInfo("git")
+            {
+                UseShellExecute = false, WorkingDirectory = repoPath
+            };
+            foreach (var arg in args) start.ArgumentList.Add(arg);
+            using var git = Process.Start(start)!;
+            Assert.True(git.WaitForExit(5000));
+            Assert.Equal(0, git.ExitCode);
+        }
+        static string Request(string method, object parameters) => JsonSerializer.Serialize(
+            new { jsonrpc = "2.0", id = 4, method, @params = parameters });
+        var inspect = Request("projects.inspect", new { repoPath });
+        var list = Request("projects.list", new { });
+        var rejected = await Exchange(Init, inspect, Stop);
+        Assert.True(rejected[1].TryGetProperty("error", out _));
+        Git("init", "--quiet");
+        void Commit() => Git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "-c", "core.hooksPath=", "commit", "--quiet", "--no-gpg-sign", "--allow-empty", "-m", "fixture");
+        Commit();
+        var preview = await Exchange(Init, inspect, Stop);
+        string Register(JsonElement[] messages, string description) => Request("projects.register",
+            new { repoPath, headSha = messages[1].GetProperty("result").GetProperty("headSha").GetString(), description });
+        Commit();
+        var changed = await Exchange(Init, Register(preview, "stale"), list, Stop);
+        Assert.True(changed[1].TryGetProperty("error", out _));
+        Assert.Empty(changed[2].GetProperty("result").GetProperty("projects").EnumerateArray());
+        var current = await Exchange(Init, inspect, Stop);
+        var saved = await Exchange(Init, Register(current, "initial"), Register(current, "updated"),
+            Register(current, "password=fixture"), Register(current, new string('x', 257)), Stop);
+        Assert.True(saved[3].TryGetProperty("error", out _));
+        Assert.True(saved[4].TryGetProperty("error", out _));
+        var restarted = await Exchange(Init, list, Stop);
+        var project = Assert.Single(restarted[1].GetProperty("result").GetProperty("projects").EnumerateArray());
+        Assert.Equal(saved[1].GetProperty("result").GetProperty("projectId").GetGuid(), project.GetProperty("projectId").GetGuid());
+        Assert.Equal("updated", project.GetProperty("description").GetString());
+        Assert.Equal("example repository", project.GetProperty("name").GetString());
+        Assert.False(project.TryGetProperty("repoPath", out _));
+    }
+
+    [Fact]
     public async Task CanReachMaximumNativeLaunchCount()
     {
         await Exchange(Init, Stop);
