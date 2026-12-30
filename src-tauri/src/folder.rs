@@ -17,9 +17,14 @@ pub async fn pick(window: tauri::WebviewWindow) -> Result<Option<String>, &'stat
     }
     let permit = DIALOG.try_acquire().map_err(|_| FAILED)?;
     let (send, receive) = oneshot::channel();
-    window.dialog().file().set_parent(&window)
-        .set_title("Select repository folder")
-        .pick_folder(move |selected| {
+    let dialog = window.dialog().file().set_parent(&window)
+        .set_title("Select repository folder");
+    #[cfg(all(windows, feature = "ci-webview"))]
+    let dialog = match std::env::var_os("CRS_TEST_REPO") {
+        Some(path) => dialog.set_directory(validate(Path::new(&path))?),
+        None => dialog,
+    };
+    dialog.pick_folder(move |selected| {
             let _ = send.send(selected);
             drop(permit);
         });

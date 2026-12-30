@@ -126,6 +126,7 @@ jobs:
           $exe = Resolve-Path src-tauri/target/release/codereview-studio-desktop.exe
           . ./tests/select-fixture.ps1
           function Test-DesktopLaunch([bool]$Select) {
+            $lastStage = ""
             $cancelled = $false
             $submitted = $false
             $app = Start-Process -FilePath $exe -PassThru
@@ -134,6 +135,10 @@ jobs:
               do {
                 Start-Sleep -Milliseconds 250
                 $app.Refresh()
+                if ($app.MainWindowTitle -like 'CRS picker *' -and $lastStage -ne $app.MainWindowTitle) {
+                  $lastStage = $app.MainWindowTitle
+                  Write-Host $lastStage
+                }
                 if ($Select -and !$cancelled) {
                   $cancelled = Select-FixtureFolder $app.Id $true
                 } elseif ($Select -and !$submitted) {

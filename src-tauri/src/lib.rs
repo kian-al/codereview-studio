@@ -96,8 +96,16 @@ async fn pick_repository_folder(
     if window.label() != "main" {
         return Err("Picker unavailable");
     }
+    #[cfg(all(windows, feature = "ci-webview"))]
+    if fixture() {
+        let _ = window.set_title("CRS picker requested");
+    }
     let ticket = picker.try_lock().map_err(|_| "Picker busy")?.begin();
-    let path = folder::pick(window).await?;
+    let path = folder::pick(window.clone()).await?;
+    #[cfg(all(windows, feature = "ci-webview"))]
+    if fixture() {
+        let _ = window.set_title(if path.is_some() { "CRS picker selected" } else { "CRS picker cancelled" });
+    }
     let mut selected = picker.lock().await;
     Ok(selected.finish(&ticket, path))
 }
