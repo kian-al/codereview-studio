@@ -3,7 +3,8 @@ namespace ReviewStudio.Application;
 public sealed record RepositoryPreview(string name, string headSha);
 public sealed record LocalProject(Guid projectId, string name, string headSha, string description);
 public sealed record CommitReference(string HeadSha, string? Branch);
-public sealed record GitInspection(Guid projectId, string headSha, string? branch, bool changed);
+public sealed record GitInspection(Guid projectId, string headSha, string? branch, bool changed,
+    string? targetBranch, string? targetSha);
 public sealed record BranchSelection(Guid projectId, string branch, string headSha);
 public interface IBranchStore { void Save(Guid id, string path, string branch); }
 public interface ICommitProbe
@@ -13,7 +14,7 @@ public interface ICommitProbe
 }
 public interface IProjectCatalog
 {
-    (string Path, string HeadSha)? Find(Guid id);
+    (string Path, string HeadSha, string? TargetBranch)? Find(Guid id);
     LocalProject Save(string path, LocalProject project);
     IReadOnlyList<LocalProject> List();
 }
@@ -45,7 +46,20 @@ public sealed class LocalProjects(ICommitProbe probe, IProjectCatalog catalog)
              branch.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '/' or '-')) ||
              !SourceScreen.Allows(branch)))
             throw new InvalidDataException();
-        return new(id, current.HeadSha, current.Branch, current.HeadSha != saved.HeadSha);
+        string? targetSha = null;
+        if (saved.TargetBranch is string target)
+        {
+            if (!GitRef.Valid(target)) throw new InvalidDataException();
+            try { targetSha = probe.BranchTip(saved.Path, target); }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                // A missing or inaccessible target cannot serve as review evidence.
+                // Preserve the setting and report the independent checkout observation.
+                targetSha = null;
+            }
+        }
+        return new(id, current.HeadSha, current.Branch, current.HeadSha != saved.HeadSha,
+            saved.TargetBranch, targetSha);
     }
 
     public BranchSelection UpdateBranch(Guid id, string branch, IBranchStore store)

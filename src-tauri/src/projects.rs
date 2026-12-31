@@ -147,7 +147,12 @@ pub fn validate(method: &str, value: &Value) -> bool {
             && project_id(&value["projectId"]) && branch(&value["branch"])
             && value["headSha"].as_str().is_some_and(|sha| matches!(sha.len(), 40 | 64)
                 && sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
-        "git.inspect" => value.as_object().is_some_and(|o| o.len() == 4 && o.contains_key("branch"))
+        "git.inspect" => value.as_object().is_some_and(|o| o.len() == 6 && o.contains_key("branch")
+            && o.contains_key("targetBranch") && o.contains_key("targetSha"))
+            && (value["targetBranch"].is_null() || branch(&value["targetBranch"]))
+            && (value["targetSha"].is_null() || (!value["targetBranch"].is_null()
+                && value["targetSha"].as_str().is_some_and(|sha| matches!(sha.len(), 40 | 64)
+                    && sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))))
             && project_id(&value["projectId"]) && value["changed"].is_boolean()
             && value["headSha"].as_str().is_some_and(|sha| matches!(sha.len(), 40 | 64)
                 && sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
@@ -178,7 +183,11 @@ mod tests {
         }
         assert!(accepts("git.inspect", &json!({"projectId":id})));
         assert!(!accepts("git.inspect", &json!({"projectId":id,"path":"."})));
-        let mut data = json!({"projectId":id,"headSha":"a".repeat(40),"branch":null,"changed":false});
+        let mut data = json!({"projectId":id,"headSha":"a".repeat(40),"branch":null,"changed":false,"targetBranch":null,"targetSha":null});
+        assert!(validate("git.inspect", &data));
+        data["targetSha"] = json!("a".repeat(40));
+        assert!(!validate("git.inspect", &data));
+        data["targetBranch"] = json!("review/base");
         assert!(validate("git.inspect", &data));
         data["branch"] = json!("https://example.invalid");
         assert!(!validate("git.inspect", &data));

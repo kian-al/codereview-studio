@@ -39,6 +39,7 @@
   find('check-repository').click();
   await until(() => find('repository-health')?.dataset.headSha === sha &&
     find('repository-health').dataset.changed === 'false');
+  if (launchCount === 2) await until(() => find('review-tip')?.textContent === sha);
   const edit = (id, value) => {
     const field = find(id);
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, value);

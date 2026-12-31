@@ -203,18 +203,24 @@ export interface RepositoryHealth {
   headSha: string;
   branch: string | null;
   changed: boolean;
+  targetBranch: string | null;
+  targetSha: string | null;
 }
 
-export async function checkRepository(project: RegisteredProject): Promise<RepositoryHealth> {
+export async function checkRepository(project: WorkspaceProject): Promise<RepositoryHealth> {
   const {projectId} = project;
   const result: unknown = await projectRequest('git.inspect', {projectId});
-  if (!result || typeof result !== 'object' || Object.keys(result).length !== 4
+  if (!result || typeof result !== 'object' || Object.keys(result).length !== 6
+    || !('targetBranch' in result) || result.targetBranch !== project.targetBranch
+    || !('targetSha' in result) || !(result.targetSha === null || result.targetBranch !== null &&
+      typeof result.targetSha === 'string' && /^[a-f0-9]{40}([a-f0-9]{24})?$/.test(result.targetSha))
     || !('projectId' in result) || result.projectId !== projectId
     || !('headSha' in result) || typeof result.headSha !== 'string' || !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(result.headSha)
     || !('branch' in result) || !(result.branch === null || typeof result.branch === 'string' && /^[A-Za-z0-9._/-]{1,255}$/.test(result.branch))
     || !('changed' in result) || result.changed !== (result.headSha !== project.headSha))
     throw new Error('Invalid repository status');
-  return {projectId, headSha: result.headSha, branch: result.branch, changed: result.changed};
+  return {projectId, headSha: result.headSha, branch: result.branch, changed: result.changed,
+    targetBranch: project.targetBranch, targetSha: result.targetSha};
 }
 
 function validBranch(branch: unknown): branch is string {

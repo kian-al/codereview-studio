@@ -133,6 +133,7 @@ export default function NativeProjectsView() {
     try {
       const saved = await updateBranch(selected.projectId, branch);
       setProjects(rows => rows.map(row => row.projectId === saved.projectId ? {...row, targetBranch: saved.branch} : row));
+      setHealth(undefined);
       setBranchTip(saved);
       report('Review branch saved locally.');
     } catch {
@@ -213,6 +214,9 @@ export default function NativeProjectsView() {
           {health && health.projectId === selected.projectId && <div className="mt-2 text-sm" data-testid="repository-health"
             data-changed={health.changed} data-head-sha={health.headSha}>
             <p>{health.changed ? 'HEAD differs from the imported commit.' : 'HEAD matches the imported commit.'}</p>
+            {health.targetBranch && (health.targetSha
+              ? <p>Review target {health.targetBranch} <code data-testid="review-tip" className="text-xs">{health.targetSha}</code></p>
+              : <p role="status">Saved review branch unavailable.</p>)}
             <p>{health.branch ?? 'Detached HEAD'} <code className="text-xs">{health.headSha}</code></p>
           </div>}
         </div>

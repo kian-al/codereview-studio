@@ -12,13 +12,13 @@ public sealed class ProjectCatalog : IProjectCatalog, IWorkspaceStore
     private static LocalProject Read(SqliteDataReader row) =>
         new(row.GetGuid(0), row.GetString(1), row.GetString(2), row.GetString(3));
 
-    public (string Path, string HeadSha)? Find(Guid id)
+    public (string Path, string HeadSha, string? TargetBranch)? Find(Guid id)
     {
         using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT path,head_sha FROM projects WHERE id=$id";
+        cmd.CommandText = "SELECT path,head_sha,target_branch FROM projects WHERE id=$id";
         cmd.Parameters.AddWithValue("$id", id.ToString("D"));
         using var row = cmd.ExecuteReader();
-        return row.Read() ? (row.GetString(0), row.GetString(1)) : null;
+        return row.Read() ? (row.GetString(0), row.GetString(1), row.IsDBNull(2) ? null : row.GetString(2)) : null;
     }
 
     public LocalProject Save(string path, LocalProject project)

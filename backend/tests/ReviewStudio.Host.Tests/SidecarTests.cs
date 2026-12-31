@@ -120,7 +120,10 @@ public sealed class SidecarTests : IDisposable
             Request("git.inspect", new { projectId = Guid.CreateVersion7() }),
             Request("git.inspect", new { projectId, repoPath }), Stop);
         var metadata = inspected[1].GetProperty("result");
-        Assert.Equal(4, metadata.EnumerateObject().Count());
+        Assert.Equal(6, metadata.EnumerateObject().Count());
+        Assert.Equal("review/base", metadata.GetProperty("targetBranch").GetString());
+        Assert.Equal(selected[1].GetProperty("result").GetProperty("headSha").GetString(),
+            metadata.GetProperty("targetSha").GetString());
         Assert.Equal("main", metadata.GetProperty("branch").GetString());
         Assert.Equal(projectId, metadata.GetProperty("projectId").GetGuid());
         Assert.False(metadata.GetProperty("changed").GetBoolean());
@@ -134,6 +137,13 @@ public sealed class SidecarTests : IDisposable
         Assert.True(detached.GetProperty("changed").GetBoolean());
         Assert.NotEqual(metadata.GetProperty("headSha").GetString(), detached.GetProperty("headSha").GetString());
         Assert.Equal(project.GetRawText(), fresh[2].GetProperty("result").GetProperty("projects")[0].GetRawText());
+        Git("branch", "-f", "review/base", "HEAD");
+        var moved = await Exchange(Init, query, Stop);
+        Assert.Equal(detached.GetProperty("headSha").GetString(), moved[1].GetProperty("result").GetProperty("targetSha").GetString());
+        Git("branch", "-D", "review/base");
+        var unavailable = await Exchange(Init, query, Stop);
+        Assert.Equal(JsonValueKind.Null, unavailable[1].GetProperty("result").GetProperty("targetSha").ValueKind);
+        Assert.Equal("review/base", unavailable[1].GetProperty("result").GetProperty("targetBranch").GetString());
         Git("branch", "ghp_fixture_only_");
         Git("symbolic-ref", "HEAD", "refs/heads/ghp_fixture_only_");
         var withheld = await Exchange(Init, query, Stop);

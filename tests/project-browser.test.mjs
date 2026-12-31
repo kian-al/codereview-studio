@@ -91,6 +91,13 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
       await item('repository-health').waitFor({timeout:5000});
       assert.equal(await item('repository-health').getAttribute('data-head-sha'),git('rev-parse','HEAD'));
       assert.equal(await item('repository-health').getAttribute('data-changed'),String(launch===2));
+      if (launch===2) {
+        assert.equal(await item('review-tip').textContent(),sha);
+        git('branch','-D','review/local');
+        await item('check-repository').click();
+        await page.getByText('Saved review branch unavailable.',{exact:true}).waitFor();
+        assert.equal(await item('saved-branch').textContent(),'review/local');
+      }
       assert.match(await item('git-status').textContent(), /\d+\.\d+\.\d+/);
       if (launch===1) {
         await item('target-branch').fill('review/missing');
