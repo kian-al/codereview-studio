@@ -3,6 +3,21 @@ using ReviewStudio.Infrastructure;
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
+if (args is ["--import-legacy", var source, "--data-dir", var destination])
+{
+    try
+    {
+        OfflineImport.Run(source, destination);
+        Console.Error.WriteLine("Local project metadata imported. Re-enter credentials only when secure storage is available.");
+        return 0;
+    }
+    catch (Exception)
+    {
+        Console.Error.WriteLine("Offline import refused.");
+        return 1;
+    }
+}
+
 if (args is not ["--data-dir", var directory] || !Path.IsPathFullyQualified(directory))
     return 2;
 try
