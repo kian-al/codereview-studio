@@ -11,7 +11,9 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 
-test('cancel, import and restore in a fresh browser context and sidecar', {timeout: 120000}, async t => {
+for (const legacy of [null, 'NODE', 'DOTNET']) {
+test(legacy ? 'restore closed WAL import in Projects: ' + legacy :
+  'cancel, import and restore in a fresh browser context and sidecar', {timeout: 120000}, async t => {
   const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'crs-project-')));
   t.after(() => rmSync(temp, {recursive:true, force:true, maxRetries:3}));
   const repo = join(temp, 'Project Fixture');
@@ -22,6 +24,26 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
     'commit','--allow-empty','-m','Initial');
   const sha = git('rev-parse','HEAD');
   git('branch','review/local');
+  const profile = legacy ? join(temp, 'profile') : temp;
+  if (legacy) {
+    const source = join(temp, 'closed.sqlite');
+    execFileSync(process.env.PYTHON ?? (process.platform === 'win32' ? 'python' : 'python3'),
+      ['-c', `
+import sys, runpy, sqlite3
+from pathlib import Path
+from contextlib import closing
+_, host, source, repo, schema = sys.argv
+sys.argv = ['tests/legacy_import.py', host]
+fixtures = runpy.run_path(sys.argv[0])
+case = fixtures['OfflineImport']()
+case.source, case.repo = Path(source), Path(repo)
+case.seed(fixtures[schema])
+with closing(sqlite3.connect(source)) as db:
+    if db.execute("PRAGMA journal_mode=WAL").fetchone() != ('wal',):
+        raise RuntimeError("Fixture WAL unavailable")
+`, process.env.CRS_HOST, source, repo, legacy]);
+    execFileSync(process.env.CRS_HOST, ['--import-legacy',source,'--data-dir',profile], {stdio:'pipe'});
+  }
   const server = await preview({preview:{host:'127.0.0.1', port:0}});
   let browser;
   t.after(async () => { await browser?.close(); await server.close(); });
@@ -30,7 +52,7 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
 
   let projectId;
   for (const launch of [1,2]) {
-    const child = spawn(process.env.CRS_HOST, ['--data-dir', temp], {stdio:['pipe','pipe','ignore']});
+    const child = spawn(process.env.CRS_HOST, ['--data-dir', profile], {stdio:['pipe','pipe','ignore']});
     const exit = once(child, 'exit');
     const deadline = setTimeout(() => child.kill(), 45000);
     try {
@@ -66,7 +88,7 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
       await page.goto(origin);
       const item = id => page.getByTestId(id);
       await item('choose-folder').waitFor();
-      if (launch===1) {
+      if (launch===1 && !legacy) {
         await item('choose-folder').click();
         await page.getByText('Selection cancelled.',{exact:true}).waitFor();
         await item('choose-folder').click();
@@ -79,7 +101,7 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
         await item('project-description').fill('Stored locally');
         await item('confirm-import').click();
       }
-      assert.equal(await item('saved-description').textContent(),'Stored locally');
+      assert.equal(await item('saved-description').textContent(),legacy ? 'Imported locally' : 'Stored locally');
       assert.equal(await item('project-sha').textContent(),sha);
       const id = await item('project-card').getAttribute('data-project-id');
       assert.ok(id);
@@ -99,11 +121,16 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
         assert.equal(await item('saved-branch').textContent(),'review/local');
       }
       assert.match(await item('git-status').textContent(), /\d+\.\d+\.\d+/);
+      if (launch===1 && legacy) {
+        assert.equal(picks,0);
+        assert.equal(await item('project-instructions').inputValue(),'Check boundaries');
+        assert.equal(await item('review-tip').textContent(),sha);
+      }
       if (launch===1) {
         await item('target-branch').fill('review/missing');
         await item('save-branch').click();
         await page.getByText(/Review branch could not be saved/).waitFor();
-        assert.equal((await rpc('workspace.bootstrap')).summaries[0].targetBranch,null);
+        assert.equal((await rpc('workspace.bootstrap')).summaries[0].targetBranch,legacy ? 'review/local' : null);
         await item('target-branch').fill('review/local');
         await item('save-branch').click();
         await page.getByText('Review branch saved locally.',{exact:true}).waitFor();
@@ -112,7 +139,7 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
         await item('project-instructions').fill('password=fixture');
         await item('save-instructions').click();
         await page.getByText(/Instructions could not be saved/).waitFor();
-        assert.equal((await rpc('workspace.bootstrap')).summaries[0].instructions,'');
+        assert.equal((await rpc('workspace.bootstrap')).summaries[0].instructions,legacy ? 'Check boundaries' : '');
         await item('project-instructions').fill('Check local conventions');
         await item('save-instructions').click();
         await page.getByText('Project instructions saved locally.',{exact:true}).waitFor();
@@ -135,3 +162,4 @@ test('cancel, import and restore in a fresh browser context and sidecar', {timeo
     } finally { clearTimeout(deadline); if (child.exitCode===null) child.kill(); }
   }
 });
+}
