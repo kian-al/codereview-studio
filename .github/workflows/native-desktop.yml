@@ -1,7 +1,7 @@
 name: Native desktop verification
 on:
   push:
-    branches: [codex/desktop-next, codex/integrated-desktop, codex/project-shell, codex/storage-preflight, codex/workspace-services, codex/workspace-revisions]
+    branches: [codex/desktop-next, codex/integrated-desktop, codex/project-shell, codex/storage-preflight, codex/workspace-services, codex/workspace-revisions, codex/offline-import]
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
@@ -84,6 +84,7 @@ jobs:
           "$py" tests/parity_audit.py "publish/codereview-backend$EXT" | tee evidence/parity.txt
           "$py" tests/unknown_schema_acceptance.py "publish/codereview-backend$EXT" | tee evidence/schema-refusal.txt
           "$py" tests/storage_acceptance.py "publish/codereview-backend$EXT" 2>&1 | tee evidence/storage-acceptance.txt
+          "$py" tests/legacy_import.py "publish/codereview-backend$EXT" 2>&1 | tee evidence/legacy-import.txt
           "$py" tests/sidecar_smoke.py "publish/codereview-backend$EXT" | tee evidence/sidecar-smoke.txt
       - name: Check Rust and compile project verification WebView
         run: |
