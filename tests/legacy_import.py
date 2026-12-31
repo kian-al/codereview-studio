@@ -61,6 +61,7 @@ class OfflineImport(unittest.TestCase):
         child = subprocess.run([HOST, "--import-legacy", self.source, "--data-dir", self.target],
                                cwd=self.root, timeout=40, capture_output=True, stdin=subprocess.DEVNULL)
         self.assertEqual(snapshot(), before)
+        self.assertEqual(list(self.target.parent.glob(".crs-import-*")), [])
         self.assertEqual(child.stdout, b"")
         self.assertNotIn(MARKER.encode(), child.stderr)
         self.assertNotIn(str(self.root).encode(), child.stderr)
@@ -129,6 +130,41 @@ class OfflineImport(unittest.TestCase):
                 with closing(sqlite3.connect(self.source)) as db:
                     db.executescript(sql)
                 self.attempt()
+
+    def test_atomic_batch(self):
+        self.seed(NODE)
+        other = self.root / "Second Project"
+        subprocess.run(["git", "clone", "--no-local", "--quiet", str(self.repo), str(other)],
+                       check=True, timeout=20)
+        with closing(sqlite3.connect(self.source)) as db:
+            db.execute("""INSERT INTO projects(id,name,full_name,host,repo_url,local_path,language,
+                       framework,target_branch,indexing_status,last_indexed_commit,custom_instructions,description)
+                       VALUES ('second','Second','local/Second','local','',?,'C#','none',
+                       'missing','indexed',?,'Second instructions','Separate')""", (str(other), "f" * 40))
+            db.commit()
+        # The second target fails after the first project has already been staged.
+        self.attempt()
+        with closing(sqlite3.connect(self.source)) as db:
+            db.execute("UPDATE projects SET target_branch='main' WHERE id='second'")
+            db.commit()
+        self.attempt(True)
+        active = self.target / "verification.sqlite"
+        with closing(sqlite3.connect(active.as_uri() + "?mode=ro", uri=True)) as db:
+            self.assertEqual(db.execute("SELECT name,description,target_branch,custom_instructions FROM projects ORDER BY name").fetchall(),
+                             [("Local Project", "Imported locally", "review/local", "Check boundaries"),
+                              ("Second Project", "Separate", "main", "Second instructions")])
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+
+    def test_repository_destination(self):
+        self.seed(DOTNET)
+        self.target = self.repo / "private-profile"
+        self.attempt()
+
+    def test_bad_header(self):
+        self.seed(NODE)
+        with self.source.open("r+b") as stream:
+            stream.write(b"bad fixture")
+        self.attempt()
 
     def test_companion(self):
         self.seed(DOTNET)
