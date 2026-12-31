@@ -6,6 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ReviewStudio.Host.Tests" />
     <ProjectReference Include="../ReviewStudio.Domain/ReviewStudio.Domain.csproj" />
   </ItemGroup>
 </Project>

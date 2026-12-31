@@ -11,7 +11,7 @@ public sealed class ImportProjects(LocalProjects projects, Workspace workspace, 
         var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in source)
         {
-            if (!paths.Add(item.Path) || !SourceScreen.Allows(item.Path)) throw new InvalidDataException();
+            if (!paths.Add(item.Path) || !SourceScreen.AllowsLocalPath(item.Path)) throw new InvalidDataException();
             var preview = projects.Inspect(item.Path);
             var saved = projects.Register(item.Path, preview.headSha, item.Description);
             projects.UpdateBranch(saved.projectId, item.Branch, branches);
