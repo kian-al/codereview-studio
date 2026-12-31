@@ -22,7 +22,13 @@ internal static class SourceScreen
         _ = Allows("Review the local project changes and summary.");
     }
 
-    internal static bool Allows(ReadOnlySpan<char> source)
+    internal static bool Allows(ReadOnlySpan<char> source) => Scan(source, false);
+
+    // Keep whole-path indicator checks. Only the entropy pass treats directory
+    // separators as boundaries, as it already does for Windows backslashes.
+    internal static bool AllowsLocalPath(ReadOnlySpan<char> path) => Scan(path, true);
+
+    private static bool Scan(ReadOnlySpan<char> source, bool localPath)
     {
         try
         {
@@ -30,7 +36,8 @@ internal static class SourceScreen
             while (!source.IsEmpty)
             {
                 var length = 0;
-                while (length < source.Length && IsToken(source[length])) length++;
+                while (length < source.Length && IsToken(source[length]) &&
+                       (!localPath || source[length] != '/')) length++;
                 if (length >= 32 && Entropy(source[..length]) >= 4.0) return false;
                 source = source[Math.Min(source.Length, length + 1)..];
             }
