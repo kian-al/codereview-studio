@@ -190,8 +190,11 @@ os._exit(17)
         self.start()
         # Hold a separate WAL writer until the host receives shutdown.
         import time
+        from threading import Timer
         with subprocess.Popen([str(HOST), "--data-dir", str(self.root)], cwd=self.root,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as host:
+            watchdog = Timer(40, host.kill)
+            watchdog.start()
             try:
                 frames = FRAMES.splitlines(keepends=True)
                 host.stdin.write(b"".join(frames[:2]))
@@ -208,6 +211,7 @@ os._exit(17)
                 self.assertEqual(host.returncode, 0)
                 self.assertTrue(json.loads(output)["result"]["walCheckpointed"])
             finally:
+                watchdog.cancel()
                 if host.poll() is None:
                     host.kill()
         self.check_catalog(9)
