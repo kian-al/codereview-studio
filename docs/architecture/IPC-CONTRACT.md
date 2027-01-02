@@ -207,3 +207,6 @@ The first native project workflow has no review or indexing job. Keep projects.i
 | projects.list | empty object | projects array of registration records |
 
 The picker grant is scoped to one selection and inspected commit. Cancel invokes discard_repository_selection. A replacement selection invalidates earlier callbacks. Registration consumes the grant and the host resolves HEAD again before saving. A failed request requires a new selection. The host stores a local path but excludes it from list responses. The description is single-line text up to 256 UTF-16 units. Project IDs use UUIDv7. SQLite user_version 1 adds a local projects catalog to the existing app data database. This metadata-only operation cannot approve repository rules or authorize network transmission.
+
+### git.resolveBranch
+Read-only local extension. Accept exactly projectId and branch like projects.updateBranch. Return projectId, branch and headSha after local commit verification. No checkout, network, target persistence or revision write. Revalidate at use. Unknown project returns -32001 and invalid request or unavailable branch returns -32602.

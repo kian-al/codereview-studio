@@ -113,7 +113,7 @@ pub fn accepts(method: &str, value: &Value) -> bool {
             _ => false,
         }),
         "settings.update" => limits(value),
-        "projects.updateBranch" => fields.len() == 2 && project_id(&value["projectId"]) && branch(&value["branch"]),
+        "git.resolveBranch" | "projects.updateBranch" => fields.len() == 2 && project_id(&value["projectId"]) && branch(&value["branch"]),
         "git.inspect" => fields.len() == 1 && project_id(&value["projectId"]),
         "projects.updateInstructions" => fields.len() == 2 && project_id(&value["projectId"])
             && instructions(&value["instructions"]),
@@ -143,7 +143,7 @@ fn workspace(value: &Value) -> bool {
 
 pub fn validate(method: &str, value: &Value) -> bool {
     match method {
-        "projects.updateBranch" => value.as_object().is_some_and(|o| o.len() == 3)
+        "git.resolveBranch" | "projects.updateBranch" => value.as_object().is_some_and(|o| o.len() == 3)
             && project_id(&value["projectId"]) && branch(&value["branch"])
             && value["headSha"].as_str().is_some_and(|sha| matches!(sha.len(), 40 | 64)
                 && sha.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),

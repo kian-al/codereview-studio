@@ -105,7 +105,7 @@ function validProject(value: unknown): value is RegisteredProject {
     && 'description' in value && typeof value.description === 'string' && value.description.length <= 256;
 }
 
-async function projectRequest(method: 'projects.updateBranch' | 'git.inspect' | 'projects.inspect' | 'projects.register' | 'projects.list' | 'workspace.bootstrap' | 'settings.update' | 'projects.updateInstructions', params: Record<string, string | number>) {
+async function projectRequest(method: 'git.resolveBranch' | 'projects.updateBranch' | 'git.inspect' | 'projects.inspect' | 'projects.register' | 'projects.list' | 'workspace.bootstrap' | 'settings.update' | 'projects.updateInstructions', params: Record<string, string | number>) {
   const bridge = typeof window !== 'undefined' && window.__TAURI_INTERNALS__;
   if (!bridge) throw new Error('Native runtime required');
   return bridge.invoke('rpc_call', { method, params });
@@ -229,9 +229,17 @@ function validBranch(branch: unknown): branch is string {
     && branch.split('/').every(part => part && !part.startsWith('.') && !part.endsWith('.') && !part.endsWith('.lock'));
 }
 
-export async function updateBranch(projectId: string, branch: string) {
+export function resolveBranch(projectId: string, branch: string) {
+  return branchRequest('git.resolveBranch', projectId, branch);
+}
+
+export function updateBranch(projectId: string, branch: string) {
+  return branchRequest('projects.updateBranch', projectId, branch);
+}
+
+async function branchRequest(method: 'git.resolveBranch' | 'projects.updateBranch', projectId: string, branch: string) {
   if (!validBranch(branch)) throw new Error('Invalid local branch');
-  const result: unknown = await projectRequest('projects.updateBranch', {projectId, branch});
+  const result: unknown = await projectRequest(method, {projectId, branch});
   if (!result || typeof result !== 'object' || Object.keys(result).length !== 3
     || !('projectId' in result) || result.projectId !== projectId
     || !('branch' in result) || result.branch !== branch

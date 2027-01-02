@@ -67,9 +67,22 @@ public sealed class LocalProjects(ICommitProbe probe, IProjectCatalog catalog)
         if (id.Version != 7 || !GitRef.Valid(branch)) throw new InvalidDataException();
         var saved = catalog.Find(id) ?? throw new KeyNotFoundException();
         ValidatedName(saved.Path);
-        var tip = probe.BranchTip(saved.Path, branch);
+        var result = ResolveBranch(id, branch, saved.Path);
         store.Save(id, saved.Path, branch);
-        return new(id, branch, tip);
+        return result;
+    }
+
+    public BranchSelection ResolveBranch(Guid id, string branch)
+    {
+        if (id.Version != 7 || !GitRef.Valid(branch)) throw new InvalidDataException();
+        var saved = catalog.Find(id) ?? throw new KeyNotFoundException();
+        ValidatedName(saved.Path);
+        return ResolveBranch(id, branch, saved.Path);
+    }
+
+    private BranchSelection ResolveBranch(Guid id, string branch, string path)
+    {
+        return new(id, branch, probe.BranchTip(path, branch));
     }
 
     public LocalProject Register(string path, string expected, string description)
