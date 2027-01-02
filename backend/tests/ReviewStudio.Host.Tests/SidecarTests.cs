@@ -126,6 +126,9 @@ public sealed class SidecarTests : IDisposable
         var inspected = await Exchange(Init, query,
             Request("git.inspect", new { projectId = Guid.CreateVersion7() }),
             Request("git.inspect", new { projectId, repoPath }), Stop);
+        var unchanged = await Exchange(Init, Request("workspace.bootstrap", new { }), Stop);
+        Assert.Equal(restored[1].GetProperty("result").GetProperty("revision").GetString(),
+            unchanged[1].GetProperty("result").GetProperty("revision").GetString());
         var metadata = inspected[1].GetProperty("result");
         Assert.Equal(6, metadata.EnumerateObject().Count());
         Assert.Equal("review/base", metadata.GetProperty("targetBranch").GetString());

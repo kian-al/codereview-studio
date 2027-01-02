@@ -177,6 +177,8 @@ mod tests {
     #[test]
     fn inspect_only_accepts_ids_and_bounded_results() {
         let id = "0194ffae-91a2-7f12-a920-e0dc12056c4b";
+        assert!(accepts("git.resolveBranch", &json!({"projectId":id,"branch":"feature/a"})));
+        assert!(!accepts("git.resolveBranch", &json!({"projectId":id,"branch":"main","path":"."})));
         assert!(accepts("projects.updateBranch", &json!({"projectId":id,"branch":"feature/a"})));
         for bad in ["../main", "-b", "a//b", "HEAD", "x.lock", "a:b"] {
             assert!(!accepts("projects.updateBranch", &json!({"projectId":id,"branch":bad})));

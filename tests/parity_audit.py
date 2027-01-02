@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX = ROOT / "docs/architecture/BACKEND-PARITY-MATRIX.md"
 SHARED = {"projects.updateBranch", "git.inspect", "workspace.bootstrap", "settings.update", "projects.updateInstructions", "system.initialize", "system.health", "system.shutdown", "projects.list"}
-EXTRA = {"storage.status", "system.cancel", "projects.inspect", "projects.register"}
+EXTRA = {"git.resolveBranch", "storage.status", "system.cancel", "projects.inspect", "projects.register"}
 FIXTURE = "projects.createFixtureRepo"
 # Never derive probes from new documentation or send provider parameters.
 MISSING = """
@@ -50,7 +50,7 @@ def audit(host):
                 assert line.endswith(b"\n") and len(line) <= 4097, method
                 frame = json.loads(line)
                 assert frame["jsonrpc"] == "2.0" and frame["id"] == sequence, method
-                if method in ("projects.updateBranch", "projects.updateInstructions", "git.inspect"):
+                if method in ("git.resolveBranch", "projects.updateBranch", "projects.updateInstructions", "git.inspect"):
                     assert frame["error"]["code"] == -32001, method
                     return
                 if method in SHARED:
@@ -65,7 +65,7 @@ def audit(host):
                 assert hello["protocolVersion"] == "1.0" and hello["maxFrameBytes"] == 4096
                 assert hello["osCredentialBackend"] == "unavailable"
                 capabilities = hello["capabilities"]
-                assert len(capabilities) == 12 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
+                assert len(capabilities) == 13 and set(capabilities) == ((SHARED - {'system.initialize'}) | EXTRA), (
                     "Capability drift. Stop and review before any further calls."
                 )
                 health = call("system.health")
@@ -87,6 +87,7 @@ def audit(host):
                 call("projects.updateInstructions", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b",
                      instructions="Only a fixture")
                 call("git.inspect", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b")
+                call("git.resolveBranch", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b", branch="main")
                 call("projects.updateBranch", projectId="0194ffae-91a2-7f12-a920-e0dc12056c4b", branch="main")
                 call(FIXTURE)
                 for method in MISSING:
