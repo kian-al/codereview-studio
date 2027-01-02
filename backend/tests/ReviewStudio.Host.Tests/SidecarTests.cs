@@ -120,8 +120,8 @@ public sealed class SidecarTests : IDisposable
         var probes = await Exchange(Init, Resolve("main"), Resolve("../main"), Resolve("missing"),
             Request("git.resolveBranch", new { projectId, branch = "main", repoPath }), query, Stop);
         Assert.Equal(project.GetProperty("headSha").GetString(), probes[1].GetProperty("result").GetProperty("headSha").GetString());
-        foreach (var rejected in probes[2..5])
-            Assert.Equal(-32602, rejected.GetProperty("error").GetProperty("code").GetInt32());
+        foreach (var invalidProbe in probes[2..5])
+            Assert.Equal(-32602, invalidProbe.GetProperty("error").GetProperty("code").GetInt32());
         Assert.Equal("review/base", probes[5].GetProperty("result").GetProperty("targetBranch").GetString());
         var inspected = await Exchange(Init, query,
             Request("git.inspect", new { projectId = Guid.CreateVersion7() }),
