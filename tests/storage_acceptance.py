@@ -185,6 +185,33 @@ os._exit(17)
         self.assertEqual(self.start(), [])
         self.check_catalog(9)
 
+    def test_checkpoint_after_writer_releases(self):
+        self.seed()
+        self.start()
+        # Hold a separate WAL writer until the host receives shutdown.
+        import time
+        with subprocess.Popen([str(HOST), "--data-dir", str(self.root)], cwd=self.root,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as host:
+            try:
+                frames = FRAMES.splitlines(keepends=True)
+                host.stdin.write(b"".join(frames[:2]))
+                host.stdin.flush()
+                self.assertEqual(json.loads(host.stdout.readline())["id"], 1)
+                self.assertEqual(json.loads(host.stdout.readline())["result"]["projects"], [])
+                with closing(sqlite3.connect(self.path)) as writer:
+                    writer.execute("BEGIN IMMEDIATE")
+                    host.stdin.write(frames[2])
+                    host.stdin.flush()
+                    time.sleep(0.15)
+                    writer.rollback()
+                output, _ = host.communicate(timeout=10)
+                self.assertEqual(host.returncode, 0)
+                self.assertTrue(json.loads(output)["result"]["walCheckpointed"])
+            finally:
+                if host.poll() is None:
+                    host.kill()
+        self.check_catalog(9)
+
     def test_concurrent_migration(self):
         self.seed()
         with ThreadPoolExecutor(2) as pool:

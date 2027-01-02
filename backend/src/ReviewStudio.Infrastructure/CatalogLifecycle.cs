@@ -7,7 +7,18 @@ public sealed record CatalogStatus(string sqliteVersion, long schemaVersion, lon
 public sealed class CatalogLifecycle(SqliteConnection db)
 {
     public long LaunchCount() => Scalar("SELECT launches FROM startup WHERE id=1");
-    public bool Checkpoint() => Scalar("PRAGMA wal_checkpoint(TRUNCATE)") == 0;
+    public bool Checkpoint()
+    {
+        // A competing checkpoint can return a busy row immediately even with
+        // a connection timeout. Only an explicit zero permits a shutdown ACK.
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            if (Scalar("PRAGMA wal_checkpoint(TRUNCATE)") == 0) return true;
+            Thread.Sleep(25);
+        } while (timer.ElapsedMilliseconds < 500);
+        return false;
+    }
 
     private long Scalar(string statement)
     {
